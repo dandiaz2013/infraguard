@@ -52,7 +52,7 @@ export function buildCaseBrief({ matter, gateway = [], promptness = null, missin
     .filter((doc) => !dismissed.includes(doc.id))
     .forEach((doc) => missing.push(`${doc.label} — referred to at ${doc.document_name}, ${doc.ref}`));
 
-  const rank = { Weak: 0, Arguable: 1, Strong: 2 };
+  const rank = { Weak: 0, Arguable: 1, Reasonable: 2, Strong: 3 };
   const actions = gateway
     .slice()
     .sort((a, b) => rank[a.rating] - rank[b.rating])

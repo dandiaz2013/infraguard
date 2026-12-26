@@ -23,7 +23,7 @@ export default function CaseBrief({ brief, gateway, onOpenTab }) {
             <CardDescription>{INDICATIVE}</CardDescription>
           </div>
           <div className="flex flex-wrap gap-2 text-[11px]">
-            {['Strong', 'Arguable', 'Weak'].map((rating) => (
+            {['Strong', 'Reasonable', 'Arguable', 'Weak'].map((rating) => (
               <span key={rating} className="flex items-center gap-1">
                 <span className={`h-2.5 w-2.5 rounded-full ${LIGHT[rating].dot}`} />
                 {counts[rating] || 0} {rating.toLowerCase()}

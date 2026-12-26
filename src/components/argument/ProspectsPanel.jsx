@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Loader2, Gauge, TrendingUp, TriangleAlert } from 'lucide-react';
 import { SAFETY_FOOTER } from '@/lib/safety';
-import { howToRaise } from '@/lib/issueRating';
+import { raise } from '@/lib/issueRating';
 
 const RATING_STYLE = {
   Weak: 'bg-red-100 text-red-900 border-red-300',
@@ -38,10 +38,11 @@ function AssessmentList({ title, items, render }) {
 export default function ProspectsPanel({ rating, explanation, issues = [], savedRating, history, assessment, isAssessing, onAssess, canAssess }) {
   const moved = savedRating && savedRating !== rating;
 
-  // Each weak issue: what is missing, what fixes it, and the rating it could reach.
-  const weakRows = issues
-    .filter((issue) => issue.rating === 'Weak')
-    .map((issue) => ({ issue, ...howToRaise(issue) }));
+  // Every issue that is not Strong: what it is now, what it could reach, what is
+  // missing and what to do about it.
+  const raiseRows = issues
+    .filter((issue) => issue.rating !== 'Strong')
+    .map((issue) => ({ issue, could_reach: raise(issue.rating) }));
 
   return (
     <Card className="shadow-md">
@@ -52,7 +53,7 @@ export default function ProspectsPanel({ rating, explanation, issues = [], saved
               <Gauge className="h-5 w-5 text-slate-700" />
               Prospects
             </CardTitle>
-            <CardDescription>Set by the weakest of the seven gateway issues. Indicative only.</CardDescription>
+            <CardDescription>Set by the weakest issue. It shows how prepared the case is, not whether it will win.</CardDescription>
           </div>
           <div className="text-right">
             <Badge variant="outline" className={`text-sm px-3 py-1 ${RATING_STYLE[rating] || RATING_STYLE.Weak}`}>
@@ -88,18 +89,17 @@ export default function ProspectsPanel({ rating, explanation, issues = [], saved
           ))}
         </div>
 
-        {weakRows.length > 0 && (
+        {raiseRows.length > 0 && (
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
             <h4 className="text-sm font-semibold text-slate-900">How to raise this</h4>
             <ul className="mt-1 space-y-2">
-              {weakRows.map((row) => (
+              {raiseRows.map((row) => (
                 <li key={row.issue.id} className="text-xs text-slate-700">
                   <p className="font-medium text-slate-900">
-                    {row.issue.number}. {row.issue.title} — now Weak, could reach {row.could_reach}
+                    {row.issue.number}. {row.issue.title} — now {row.issue.rating}, could reach {row.could_reach}
                   </p>
-                  <p>Missing: {row.missing.join('; ')}.</p>
-                  <p>Fixes it: {row.fix.join(' ')}</p>
-                  {row.note && <p className="text-slate-500">{row.note}</p>}
+                  <p>Missing: {row.issue.gap}</p>
+                  <p>What to do: {row.issue.next}</p>
                 </li>
               ))}
             </ul>

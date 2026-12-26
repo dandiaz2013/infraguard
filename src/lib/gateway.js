@@ -6,9 +6,6 @@ import { routeUsesGateway } from '@/lib/matterRoute';
 
 const OUR_SIDE = ['Our side'];
 const THEM = ['Other party', 'Court'];
-// A document from the court, the other side, or an exhibit. Our own statement is
-// our position, not proof of what the court did.
-const DOCUMENTARY_ROLES = ['Court', 'Other party', 'Other side'];
 
 export function line(answer) {
   if (!answer) return null;
@@ -28,10 +25,14 @@ export function gapFor(ours, theirs) {
   return 'Our answer and theirs are both in the record. The draft has to reconcile the two paragraphs.';
 }
 
-// Our own statement alone can never rate above Arguable. Strong needs a court or
-// other-side document, or an exhibit, PLUS an extract checked against the official text.
+// No answer from our side is Weak. Their answer, or only our own statement or
+// application, is Arguable at most. One of our exhibits reaches Reasonable; with an
+// extract checked against the official text linked, Strong.
 export function rate(ours, theirs, authority) {
-  const documentary = Boolean(ours) && (DOCUMENTARY_ROLES.includes(ours.role) || ours.category === 'Exhibits');
+  const ourExhibit =
+    Boolean(ours) && ours.category === 'Exhibits' && ours.role !== 'Other party';
+  const checked = Boolean(authority) && (!authority.status || /checked against official text/i.test(authority.status));
+
   if (!ours) {
     return {
       rating: 'Weak',
@@ -41,24 +42,24 @@ export function rate(ours, theirs, authority) {
   if (theirs) {
     return {
       rating: 'Arguable',
-      reason: `${ours.document_name}, ${ours.ref} answers it for us, but ${theirs.document_name}, ${theirs.ref} answers it for them.`
+      reason: `${ours.document_name}, ${ours.ref} answers it for us, but ${theirs.document_name}, ${theirs.ref} answers it against us.`
     };
   }
-  if (!documentary) {
+  if (!ourExhibit) {
     return {
       rating: 'Arguable',
-      reason: `${ours.document_name}, ${ours.ref} answers it, but that is our own statement, which cannot rate above Arguable on its own.`
+      reason: `${ours.document_name}, ${ours.ref} answers it, but only our own statement or application says it, which cannot rate above Arguable.`
     };
   }
-  if (!authority) {
+  if (!checked) {
     return {
-      rating: 'Arguable',
-      reason: `${ours.document_name}, ${ours.ref} answers it and nothing answers it against us, but no extract checked against the official text supports it yet.`
+      rating: 'Reasonable',
+      reason: `Our exhibit at ${ours.document_name}, ${ours.ref} supports it, but no extract checked against the official text is linked yet.`
     };
   }
   return {
     rating: 'Strong',
-    reason: `${ours.document_name}, ${ours.ref} answers it, nothing answers it against us, and the checked extract at paragraph ${authority.paragraph_ref || 'not recorded'} sets the test.`
+    reason: `Our exhibit at ${ours.document_name}, ${ours.ref} supports it and the checked extract at paragraph ${authority.paragraph_ref || 'not recorded'} sets the test.`
   };
 }
 
@@ -338,19 +339,19 @@ export function buildGateway({ record, extracts = [], promptness = null, route =
   return issues;
 }
 
-// The weakest issue sets the ceiling.
+// The weakest issue sets the overall rating.
 export function gatewayProspects(issues = []) {
   if (!issues.length) return { rating: 'Weak', explanation: 'No gateway issue could be assessed.', weakest: null };
-  const order = { Weak: 0, Arguable: 1, Strong: 2 };
+  const order = { Weak: 0, Arguable: 1, Reasonable: 2, Strong: 3 };
   const weakest = issues.reduce((worst, issue) => (order[issue.rating] < order[worst.rating] ? issue : worst), issues[0]);
   const counts = issues.reduce((acc, issue) => ({ ...acc, [issue.rating]: (acc[issue.rating] || 0) + 1 }), {});
-  const rating = issues.some((issue) => issue.rating === 'Weak')
-    ? 'Weak'
-    : issues.some((issue) => issue.rating === 'Arguable')
-      ? 'Arguable'
-      : 'Strong';
-  const explanation = `Rated ${rating}: the weakest gateway issue sets the ceiling. ${weakest.title} is ${weakest.rating.toLowerCase()} — ${weakest.reason} ${
+  const rating =
+    ['Weak', 'Arguable', 'Reasonable', 'Strong'].find((level) => issues.some((issue) => issue.rating === level)) ||
+    'Strong';
+  const explanation = `Rated ${rating}: the weakest issue sets the overall rating. ${weakest.title} is ${weakest.rating.toLowerCase()} — ${weakest.reason} ${
     counts.Strong ? `${counts.Strong} issue${counts.Strong === 1 ? '' : 's'} rated strong. ` : ''
-  }${counts.Arguable ? `${counts.Arguable} arguable. ` : ''}${counts.Weak ? `${counts.Weak} weak.` : ''}`.trim();
+  }${counts.Reasonable ? `${counts.Reasonable} reasonable. ` : ''}${counts.Arguable ? `${counts.Arguable} arguable. ` : ''}${
+    counts.Weak ? `${counts.Weak} weak.` : ''
+  }`.trim();
   return { rating, explanation, weakest };
 }

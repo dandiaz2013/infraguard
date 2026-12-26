@@ -103,6 +103,7 @@ export function storedExtractFor(extracts = [], pattern) {
   return {
     case_law_id: found.case_law_id,
     paragraph_ref: found.paragraph_ref || '',
-    quote: clip(found.extract_text, 220)
+    quote: clip(found.extract_text, 220),
+    status: found.status || ''
   };
 }
