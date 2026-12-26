@@ -17,7 +17,7 @@ const NUMERIC_SRC = '\\d{1,2}[./-]\\d{1,2}[./-]\\d{4}';
 const DATE_SRC = `(${LONG_SRC}|${NUMERIC_SRC})`;
 
 // Documents whose date comes from a stamp, statement of truth or signature line.
-export const STAMPED_CATEGORIES = ['Application notices', 'Witness statements'];
+export const STAMPED_CATEGORIES = ['Application notices', "Appellant's notice", 'Witness statements'];
 
 function iso(year, month, day) {
   const pad = (value) => String(value).padStart(2, '0');

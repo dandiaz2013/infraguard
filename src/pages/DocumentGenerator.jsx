@@ -25,7 +25,8 @@ import { defaultSourceSelection, dedupeDocuments, toRecordDoc } from '@/lib/case
 import { applicationDetails, documentLabels, isVariation } from '@/lib/applicationContext';
 import { buildDraftRequest, pickParagraphs, skeletonStructure } from '@/lib/documentPack';
 import { checkRows as buildCheckRows, reviewItems } from '@/lib/draftCheck';
-import { buildGateway } from '@/lib/gateway';
+import { buildRouteIssues } from '@/lib/appeal';
+import { normaliseRoute } from '@/lib/matterRoute';
 import { promptnessFor } from '@/lib/promptness';
 import { buildRegister } from '@/lib/register';
 import { buildSupplementaryStatement } from '@/lib/supplementaryStatement';
@@ -199,9 +200,11 @@ export default function DocumentGenerator() {
     [record, order?.id, checkedExtracts]
   );
 
+  const route = React.useMemo(() => normaliseRoute(matter?.matter_route), [matter?.matter_route]);
+
   const gateway = React.useMemo(
-    () => buildGateway({ record, extracts: checkedExtracts, promptness }),
-    [record, checkedExtracts, promptness]
+    () => buildRouteIssues({ route, record, extracts: checkedExtracts, promptness }),
+    [route, record, checkedExtracts, promptness]
   );
 
   const savedByIssue = React.useMemo(
@@ -286,13 +289,13 @@ export default function DocumentGenerator() {
       );
       return args[0];
     },
-    enabled: !!selectedMatter,
-    onSuccess: (data) => {
-      if (data) {
-        setLoadedArgument(data);
-      }
-    }
+    enabled: !!selectedMatter
   });
+
+  // React Query v5 ignores onSuccess, so the loaded version follows the data here.
+  React.useEffect(() => {
+    setLoadedArgument(latestArgument || '');
+  }, [latestArgument, selectedMatter]);
 
   const saveMutation = useMutation({
     mutationFn: (data) => base44.entities.Document.create(data),
@@ -353,7 +356,7 @@ export default function DocumentGenerator() {
         order,
         orderFound,
         variation,
-        structure: skeletonStructure({ documentType, variation }),
+        structure: skeletonStructure({ documentType, variation, route }),
         paragraphs: pack.paragraphs,
         gateway,
         savedByIssue,
@@ -520,6 +523,9 @@ export default function DocumentGenerator() {
                     <SelectItem value="Defence">Defence</SelectItem>
                     <SelectItem value="Witness Statement">Witness Statement</SelectItem>
                     <SelectItem value="Skeleton Argument">Skeleton Argument</SelectItem>
+                    <SelectItem value="N244 Application Notice">N244 Application Notice</SelectItem>
+                    <SelectItem value="Draft Order">Draft Order</SelectItem>
+                    <SelectItem value="N161 Grounds of Appeal">N161 Grounds of Appeal</SelectItem>
                     <SelectItem value="Appeal Grounds">Appeal Grounds</SelectItem>
                     <SelectItem value="Case Summary">Case Summary</SelectItem>
                     <SelectItem value="Legal Opinion">Legal Opinion</SelectItem>
@@ -575,7 +581,11 @@ export default function DocumentGenerator() {
                   full ({(pack.chars || 0).toLocaleString()} characters), each with its document id and paragraph number.
                 </p>
                 <p>
-                  {gateway.length} gateway issues, {confirmedTests.length} confirmed test
+                  Route: {route}.{' '}
+                  {gateway.length
+                    ? `${gateway.length} issue${gateway.length === 1 ? '' : 's'} rated for this route`
+                    : 'no issues are rated for this route'}
+                  , {confirmedTests.length} confirmed test
                   {confirmedTests.length === 1 ? '' : 's'}, {checkedExtracts.length} checked extract
                   {checkedExtracts.length === 1 ? '' : 's'}, {register.summary.unresolved} open register item
                   {register.summary.unresolved === 1 ? '' : 's'}.

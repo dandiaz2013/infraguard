@@ -28,6 +28,17 @@
       ],
       "description": "Type of legal matter"
     },
+    "matter_route": {
+      "type": "string",
+      "enum": [
+        "Set aside / vary",
+        "First appeal",
+        "Second appeal",
+        "Other application"
+      ],
+      "default": "Set aside / vary",
+      "description": "Which route the matter takes. The seven gateway issues apply only to Set aside / vary."
+    },
     "court": {
       "type": "string",
       "description": "Court or tribunal"

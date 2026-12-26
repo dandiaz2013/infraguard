@@ -3,6 +3,7 @@
 // Deterministic only - the selection is by gateway issue, Our points and your pins.
 import { clip } from '@/lib/recordIndex';
 import { approachById } from '@/lib/issueApproach';
+import { isAppealRoute } from '@/lib/matterRoute';
 
 export const SKELETON_STRUCTURE = [
   '1. Introduction and relief sought',
@@ -15,8 +16,21 @@ export const SKELETON_STRUCTURE = [
   '8. Documents and authorities list',
 ];
 
-export function skeletonStructure({ documentType = '', variation = false } = {}) {
-  return documentType === 'Skeleton Argument' && variation ? SKELETON_STRUCTURE : [];
+export const APPEAL_SKELETON_STRUCTURE = [
+  '1. Introduction and the order sought',
+  '2. The decision appealed and the procedural history, including the first appeal where there was one',
+  '3. Permission: CPR 52.6, or the first appeal and CPR 52.7 for a second appeal',
+  '4. The grounds, each as wrong or as a serious procedural irregularity, with the paragraph attacked (CPR 52.21(3))',
+  '5. Why the outcome would have been different',
+  '6. New evidence, and the transcript',
+  '7. Relief',
+  '8. Documents and authorities list',
+];
+
+export function skeletonStructure({ documentType = '', variation = false, route = '' } = {}) {
+  if (documentType !== 'Skeleton Argument') return [];
+  if (isAppealRoute(route)) return APPEAL_SKELETON_STRUCTURE;
+  return variation ? SKELETON_STRUCTURE : [];
 }
 
 const STOP = new Set([

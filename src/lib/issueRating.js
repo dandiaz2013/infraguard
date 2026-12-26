@@ -205,6 +205,42 @@ export function nextStepFor(entry = {}) {
   return 'quote the paragraph that proves it in the draft.';
 }
 
+const DOCUMENTARY_ROLES = ['Court', 'Other party', 'Other side'];
+
+// What would raise a weak issue: what is missing, what fixes it, and the rating it
+// could reach. Our own statement alone never reaches Strong.
+export function howToRaise(issue = {}) {
+  const ours = issue.ours || null;
+  const documentary =
+    Boolean(ours) && (DOCUMENTARY_ROLES.includes(ours.role) || ours.category === 'Exhibits');
+  const checked = Boolean(issue.authority);
+
+  const missing = [];
+  const fix = [];
+
+  if (!ours) {
+    missing.push('a verified paragraph that answers it');
+    fix.push(issue.next || 'Add the document and the paragraph that answer it.');
+  } else if (!documentary) {
+    missing.push('a document from the court or the other side, or an exhibit (our own statement is our position only)');
+    fix.push('Add the court or other-side document, or the exhibit, that proves the point.');
+  }
+  if (!checked) {
+    missing.push('an extract checked against the official text');
+    fix.push('Add the extract of the authority that sets the test in the Case Law Library and check it.');
+  }
+
+  const could_reach = !ours || !documentary ? (checked ? 'Strong' : 'Arguable') : 'Strong';
+  const then_strong = could_reach === 'Arguable' && (!ours || !documentary) && !checked;
+
+  return {
+    missing,
+    fix,
+    could_reach,
+    note: then_strong ? 'Strong once a checked extract is added too.' : '',
+  };
+}
+
 // "Weakest issue sets the ceiling".
 export function ceilingLine(rates = []) {
   if (!rates.length) return '';

@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { FileText, Upload, Loader2, AlertCircle, CheckCircle2, BookOpen } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import fileToBase64 from '@/lib/fileToBase64';
+import { detectDocumentDate, formatDate } from '@/lib/documentDate';
 
 export default function JudgmentAnalyzer() {
   const [judgmentText, setJudgmentText] = useState('');
@@ -19,6 +20,7 @@ export default function JudgmentAnalyzer() {
   const [analysis, setAnalysis] = useState(null);
   const [selectedMatter, setSelectedMatter] = useState('');
   const [savedNote, setSavedNote] = useState('');
+  const [dateToConfirm, setDateToConfirm] = useState(null);
 
   const { data: matters = [] } = useQuery({
     queryKey: ['matters'],

@@ -8,6 +8,7 @@ export const CASE_FILE_CATEGORIES = [
   'Witness statements',
   'Exhibits',
   'Application notices',
+  "Appellant's notice",
   'Transcripts',
   'Skeleton arguments',
   'Correspondence',
@@ -54,6 +55,8 @@ function defaultReason(document) {
       return 'A witness statement in the case file';
     case 'Application notices':
       return 'The application notice and continuation sheet';
+    case "Appellant's notice":
+      return 'The appellant’s notice (N161) and grounds of appeal';
     case 'Transcripts':
       return 'The transcript of the hearing';
     default:

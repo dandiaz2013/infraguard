@@ -22,6 +22,10 @@ export const BAND_STYLES = {
   Strong: 'bg-green-100 text-green-700 border-green-200',
 };
 
+export const BAND_ORDER = ['Poor', 'Speculative', 'Arguable', 'Strong'];
+
+export const OUT_OF_TIME = 'Out of time - deal with this first';
+
 export function bandForScore(score) {
   if (score >= 70) return 'Strong';
   if (score >= 50) return 'Arguable';
@@ -79,6 +83,19 @@ export function computeMerits({ answers = {}, usages = [], caseLawById = {} } = 
   const adjustment = supports_points + against_points;
   const total = Math.max(0, Math.min(100, base_score + adjustment));
 
+  // Limitation comes first. Out of time caps the band at Poor; unsure caps it at Speculative.
+  const limitation = answers.limitation;
+  const scored = bandForScore(total);
+  let band = scored;
+  let band_note = '';
+  if (limitation === 'No') {
+    band = 'Poor';
+    band_note = OUT_OF_TIME;
+  } else if (limitation === 'Unsure' && BAND_ORDER.indexOf(scored) > BAND_ORDER.indexOf('Speculative')) {
+    band = 'Speculative';
+    band_note = 'Limitation is unsure, so the band is capped at Speculative.';
+  }
+
   return {
     questions,
     base_score,
@@ -93,7 +110,9 @@ export function computeMerits({ answers = {}, usages = [], caseLawById = {} } = 
       adjustment,
     },
     total,
-    band: bandForScore(total),
+    band,
+    scored_band: scored,
+    band_note,
     answered_count: questions.filter((question) => question.answered).length,
     unanswered_count: questions.filter((question) => !question.answered).length,
   };
@@ -139,6 +158,13 @@ export function explainScore(breakdown) {
     lines.push(
       `${caseLaw.unverified} linked authorit${caseLaw.unverified === 1 ? 'y is' : 'ies are'} not verified and did not affect the score.`
     );
+  }
+
+  if (breakdown.band_note) {
+    lines.push(breakdown.band_note);
+    if (breakdown.scored_band && breakdown.scored_band !== breakdown.band) {
+      lines.push(`The answers alone would sit in the ${breakdown.scored_band} band; limitation sets the ceiling.`);
+    }
   }
 
   lines.push(`Total ${breakdown.total} of 100, which sits in the ${breakdown.band} band.`);

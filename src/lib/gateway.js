@@ -2,11 +2,15 @@
 // Every line is taken from a verified record paragraph or a stored authority extract.
 import { findAnswer, storedExtractFor } from '@/lib/evidence';
 import { clip } from '@/lib/recordIndex';
+import { routeUsesGateway } from '@/lib/matterRoute';
 
 const OUR_SIDE = ['Our side'];
 const THEM = ['Other party', 'Court'];
+// A document from the court, the other side, or an exhibit. Our own statement is
+// our position, not proof of what the court did.
+const DOCUMENTARY_ROLES = ['Court', 'Other party', 'Other side'];
 
-function line(answer) {
+export function line(answer) {
   if (!answer) return null;
   return {
     document_name: answer.document_name,
@@ -17,22 +21,22 @@ function line(answer) {
   };
 }
 
-function gapFor(ours, theirs) {
+export function gapFor(ours, theirs) {
   if (!ours && !theirs) return 'Nothing in the record answers this either way.';
   if (ours && !theirs) return 'Our answer is in the record. Nothing in the record answers it for the other side.';
   if (!ours && theirs) return 'Their answer is in the record. We have no verified paragraph on it.';
   return 'Our answer and theirs are both in the record. The draft has to reconcile the two paragraphs.';
 }
 
-function rate(ours, theirs, authority, extra = '') {
+// Our own statement alone can never rate above Arguable. Strong needs a court or
+// other-side document, or an exhibit, PLUS an extract checked against the official text.
+export function rate(ours, theirs, authority) {
+  const documentary = Boolean(ours) && (DOCUMENTARY_ROLES.includes(ours.role) || ours.category === 'Exhibits');
   if (!ours) {
     return {
       rating: 'Weak',
       reason: `No verified record paragraph answers this.${authority ? ` The stored extract sets the test at paragraph ${authority.paragraph_ref || 'not recorded'}.` : ''}`
     };
-  }
-  if (ours.role === 'Court') {
-    return { rating: 'Strong', reason: `The court's own words at ${ours.document_name}, ${ours.ref} answer it.` };
   }
   if (theirs) {
     return {
@@ -40,7 +44,22 @@ function rate(ours, theirs, authority, extra = '') {
       reason: `${ours.document_name}, ${ours.ref} answers it for us, but ${theirs.document_name}, ${theirs.ref} answers it for them.`
     };
   }
-  return { rating: extra ? 'Arguable' : 'Strong', reason: `${ours.document_name}, ${ours.ref} answers it and nothing answers it against us.` };
+  if (!documentary) {
+    return {
+      rating: 'Arguable',
+      reason: `${ours.document_name}, ${ours.ref} answers it, but that is our own statement, which cannot rate above Arguable on its own.`
+    };
+  }
+  if (!authority) {
+    return {
+      rating: 'Arguable',
+      reason: `${ours.document_name}, ${ours.ref} answers it and nothing answers it against us, but no extract checked against the official text supports it yet.`
+    };
+  }
+  return {
+    rating: 'Strong',
+    reason: `${ours.document_name}, ${ours.ref} answers it, nothing answers it against us, and the checked extract at paragraph ${authority.paragraph_ref || 'not recorded'} sets the test.`
+  };
 }
 
 const EXTRACTS = {
@@ -53,7 +72,11 @@ const EXTRACTS = {
   relief: /relief|set aside|vary|revoke|reopen/i
 };
 
-export function buildGateway({ record, extracts = [], promptness = null } = {}) {
+export function buildGateway({ record, extracts = [], promptness = null, route = '' } = {}) {
+  // The seven gateway issues are for an application to set aside or vary. Any other
+  // route is rated against its own tests.
+  if (route && !routeUsesGateway(route)) return [];
+
   const authority = (id) => storedExtractFor(extracts, EXTRACTS[id]);
   const issues = [];
 

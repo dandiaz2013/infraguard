@@ -50,6 +50,14 @@ const SIGNALS = [
     ]
   },
   {
+    category: "Appellant's notice",
+    weight: [
+      { re: /\bN161\b/i, w: 4 },
+      { re: /\bappellant'?s notice\b/i, w: 4 },
+      { re: /\bgrounds of appeal\b/i, w: 2 }
+    ]
+  },
+  {
     category: 'Skeleton arguments',
     weight: [
       { re: /\bskeleton argument\b/i, w: 4 },
@@ -85,6 +93,7 @@ const NAME_SIGNALS = [
   { re: /transcript/i, category: 'Transcripts', w: 3 },
   { re: /witness statement|^ws\b|statement of/i, category: 'Witness statements', w: 3 },
   { re: /n244|application notice/i, category: 'Application notices', w: 3 },
+  { re: /n161|appellant'?s notice/i, category: "Appellant's notice", w: 3 },
   { re: /skeleton/i, category: 'Skeleton arguments', w: 3 },
   { re: /exhibit|^[a-z]{1,3}\d{1,3}\b/i, category: 'Exhibits', w: 2 },
   { re: /letter|correspondence|email|escalation/i, category: 'Correspondence', w: 3 }
