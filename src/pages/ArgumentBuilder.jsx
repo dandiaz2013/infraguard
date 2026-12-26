@@ -41,9 +41,12 @@ import { dateFromDocument } from '@/lib/documentDate';
 import { promptnessFor } from '@/lib/promptness';
 import { gatewayProspects } from '@/lib/gateway';
 import { buildRouteIssues } from '@/lib/appeal';
-import { MATTER_ROUTES, normaliseRoute } from '@/lib/matterRoute';
+import { MATTER_ROUTES, isAppealRoute, resolveRoute } from '@/lib/matterRoute';
+import AppealPanel from '@/components/argument/AppealPanel';
 import { buildCaseBrief } from '@/lib/caseBrief';
 import { SAFETY_FOOTER } from '@/lib/safety';
+
+const CHECKED_EXTRACT = 'Extract checked against official text';
 
 const TABS = [
   ['record', 'Record'],
@@ -69,6 +72,7 @@ export default function ArgumentBuilder() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedArgument, setGeneratedArgument] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [isSavingAppeal, setIsSavingAppeal] = useState(false);
   const [isCorrectingFacts, setIsCorrectingFacts] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [currentArgumentVersion, setCurrentArgumentVersion] = useState(null);
@@ -217,10 +221,29 @@ export default function ArgumentBuilder() {
     () => promptnessFor({ record, orderId: procedural.order_document_id || '', extracts: extracted }),
     [record, procedural.order_document_id, extracted]
   );
-  const route = normaliseRoute(currentMatter?.matter_route);
+  const route = resolveRoute(currentMatter);
+  const appealDetails = useMemo(() => currentMatter?.appeal || {}, [currentMatter]);
+  const appealRoute = isAppealRoute(route);
   const gateway = useMemo(
-    () => buildRouteIssues({ route, record, extracts: extracted, promptness }),
-    [route, record, extracted, promptness]
+    () => buildRouteIssues({ route, appeal: appealDetails, record, extracts: extracted, promptness }),
+    [route, appealDetails, record, extracted, promptness]
+  );
+
+  // Checked extracts, for the authority picked against each ground of appeal.
+  const groundExtracts = useMemo(
+    () =>
+      authorityExtracts
+        .filter((extract) => (extract.status || CHECKED_EXTRACT) === CHECKED_EXTRACT)
+        .map((extract) => {
+          const authority = mainAuthorityPool.find((entry) => entry.id === extract.case_law_id);
+          return {
+            ...extract,
+            case_name: authority?.name || '',
+            citation: authority?.neutral_citation || '',
+            label: `${authority?.name || 'Authority'}, para ${extract.paragraph_ref || 'not recorded'}`
+          };
+        }),
+    [authorityExtracts, mainAuthorityPool]
   );
   const { data: approachRows = [] } = useQuery({
     queryKey: ['issueApproaches', selectedMatter],
@@ -545,10 +568,46 @@ export default function ArgumentBuilder() {
             ? { quote: issue.theirs.quote, document_name: issue.theirs.document_name, ref: issue.theirs.ref }
             : null,
           gap: issue.gap,
-          next_step: issue.next
+          next_step: issue.next,
+          kind: issue.kind || '',
+          basis: issue.basis || [],
+          warning: issue.warning || ''
         })),
         user_statements: userStatements,
-        promptness_note: promptness.note,
+        route,
+        appeal: appealRoute
+          ? {
+              route,
+              decision_date: appealDetails.decision_date || '',
+              permission: appealDetails.permission || '',
+              important_point: appealDetails.important_point || '',
+              new_evidence: appealDetails.new_evidence || '',
+              new_evidence_reason: appealDetails.new_evidence_reason || '',
+              order_sought: appealDetails.order_sought || '',
+              grounds: (appealDetails.grounds || []).map((ground, index) => {
+                const extract = groundExtracts.find((entry) => entry.id === ground.extract_id);
+                return {
+                  number: index + 1,
+                  type: ground.type || '',
+                  passage_document: ground.passage_document || '',
+                  passage_ref: ground.passage_ref || '',
+                  passage_quote: ground.passage_quote || '',
+                  error: ground.error || '',
+                  outcome: ground.outcome || '',
+                  lawyer_reviewed: ground.lawyer_reviewed === true,
+                  extract: extract
+                    ? {
+                        case_name: extract.case_name,
+                        citation: extract.citation,
+                        paragraph_ref: extract.paragraph_ref || '',
+                        text: extract.extract_text || ''
+                      }
+                    : null
+                };
+              })
+            }
+          : null,
+        promptness_note: appealRoute ? '' : promptness.note,
         question_answers: questions
           .filter((question) => (question.answer || '').trim() || question.status)
           .map((question) => ({
@@ -618,6 +677,21 @@ export default function ArgumentBuilder() {
     queryClient.invalidateQueries({ queryKey: ['matters'] });
   };
 
+  // The appeal details are saved on the matter, and they set the route.
+  const saveAppeal = async (appeal) => {
+    if (!selectedMatter) return;
+    setIsSavingAppeal(true);
+    try {
+      const patch = { appeal };
+      if (appeal?.route) patch.matter_route = appeal.route;
+      await base44.entities.Matter.update(selectedMatter, patch);
+      queryClient.invalidateQueries({ queryKey: ['matter', selectedMatter] });
+      queryClient.invalidateQueries({ queryKey: ['matters'] });
+    } finally {
+      setIsSavingAppeal(false);
+    }
+  };
+
   const checklistProspects = computeProspects({
     text: generatedArgument?.full_argument_markdown || '',
     questions,
@@ -629,7 +703,8 @@ export default function ArgumentBuilder() {
     extracts: authorityExtracts,
     legalTests,
     gap: latestGap,
-    record
+    record,
+    route
   });
 
   const {
@@ -1141,6 +1216,17 @@ export default function ArgumentBuilder() {
                     queryClient.invalidateQueries({ queryKey: ['authorityExtracts'] });
                   }}
                 />
+
+                {appealRoute && (
+                  <AppealPanel
+                    appeal={appealDetails}
+                    route={route}
+                    documents={matterFiles}
+                    extracts={groundExtracts}
+                    saving={isSavingAppeal}
+                    onSave={saveAppeal}
+                  />
+                )}
 
                 <GatewayPanel
                   issues={ratedGateway}

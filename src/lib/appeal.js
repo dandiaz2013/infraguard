@@ -1,334 +1,520 @@
-// What an appeal is rated against. A first appeal is rated on the decision, the 21 day
-// deadline, permission, each ground, the paragraph attacked, the outcome, new evidence,
-// the transcript and the order sought. A second appeal is rated on the CPR 52.7 test.
-// Deterministic: every line comes from a verified record paragraph or a stored extract.
-import { findAnswer, storedExtractFor } from '@/lib/evidence';
-import { buildGateway, gapFor, line, rate } from '@/lib/gateway';
-import { daysBetween } from '@/lib/documentDate';
-import { normaliseRoute } from '@/lib/matterRoute';
+// What an appeal is rated against. Seven issues, rated in code from the appeal details
+// saved on the matter and from the documents in the record. No AI, no percentage.
+import { buildGateway } from '@/lib/gateway';
+import { formatDate, daysBetween } from '@/lib/documentDate';
+import { normaliseRoute, isAppealRoute } from '@/lib/matterRoute';
 
 export const TIME_TO_APPEAL_DAYS = 21;
 
-const OUR_SIDE = ['Our side'];
-const COURT = ['Court'];
-const THEM = ['Other party', 'Court'];
+const CHECKED = 'Extract checked against official text';
 
-const FIRST_APPEAL = [
-  {
-    id: 'decision',
-    title: 'The decision appealed and its date',
-    ask: 'Which decision is appealed, by which court and judge, and on what date?',
-    ours: { terms: ['appeal', 'decision', 'order of'], roles: OUR_SIDE, minHits: 1 },
-    theirs: {
-      terms: ['decision', 'order', 'judgment'],
-      roles: COURT,
-      categories: ['Judgments', 'Orders'],
-      minHits: 1
-    },
-    extract: /decision|appeal/i,
-    next: 'Add the judgment or order appealed, with its date, to the case file.',
-    nextFound: 'Give the decision its date and the judge who made it in the grounds.'
-  },
-  {
-    id: 'permission',
-    title: 'Permission to appeal (CPR 52.6)',
-    ask: 'Was permission given by the lower court, or is permission sought from the appeal court?',
-    ours: {
-      terms: ['permission to appeal', 'permission', 'appellant’s notice', "appellant's notice"],
-      roles: OUR_SIDE,
-      minHits: 1
-    },
-    theirs: {
-      terms: ['permission to appeal', 'refused permission', 'permission refused'],
-      roles: THEM,
-      minHits: 1
-    },
-    extract: /permission to appeal|CPR 52\.6/i,
-    next: 'State in the appellant’s notice whether permission was given below or is sought, and add the order that refused it.',
-    nextFound: 'Tie the permission point to that paragraph and say whether the court below gave or refused it.'
-  },
-  {
-    id: 'grounds',
-    title: 'Each ground: wrong, or a serious procedural irregularity (CPR 52.21(3))',
-    ask: 'Is each ground that the decision was wrong, or that there was a serious procedural irregularity?',
-    ours: {
-      terms: ['wrong', 'error of law', 'procedural irregularity', 'misapplied', 'should have'],
-      roles: OUR_SIDE,
-      minHits: 1
-    },
-    theirs: {
-      terms: ['found', 'concluded', 'was entitled', 'no error', 'correct'],
-      roles: COURT,
-      categories: ['Judgments', 'Orders'],
-      minHits: 1
-    },
-    extract: /wrong|serious procedural irregularity|CPR 52\.21/i,
-    next: 'Set out each ground and label it wrong, or a serious procedural irregularity.',
-    nextFound: 'Number the grounds and label each one wrong, or a serious procedural irregularity.'
-  },
-  {
-    id: 'paragraph',
-    title: 'The paragraph of the judgment attacked',
-    ask: 'Which paragraph of the judgment is attacked, and what does it say?',
-    ours: { terms: ['paragraph', 'para', 'error', 'wrong'], roles: OUR_SIDE, minHits: 1 },
-    theirs: {
-      terms: ['paragraph', 'held', 'concluded'],
-      roles: COURT,
-      categories: ['Judgments', 'Orders'],
-      minHits: 1
-    },
-    extract: /paragraph|ground of appeal/i,
-    next: 'Give the paragraph number of the judgment attacked, quoted from the judgment.',
-    nextFound: 'Quote that paragraph exactly, with its number.'
-  },
-  {
-    id: 'outcome',
-    title: 'Would the appeal change the outcome',
-    ask: 'Would the outcome have been different if the error had not been made?',
-    ours: {
-      terms: ['outcome', 'would have', 'different', 'material', 'succeeded'],
-      roles: OUR_SIDE,
-      minHits: 1
-    },
-    theirs: {
-      terms: ['would have made no difference', 'no difference', 'inevitable', 'same result'],
-      roles: THEM,
-      minHits: 1
-    },
-    extract: /real prospect|outcome|would have/i,
-    next: 'Show from the judgment why the result would have been different.',
-    nextFound: 'Tie the outcome point to that paragraph.'
-  },
-  {
-    id: 'evidence',
-    title: 'New evidence',
-    ask: 'Is new evidence relied on, and why was it not before the lower court?',
-    ours: {
-      terms: ['new evidence', 'fresh evidence', 'further evidence', 'did not have', 'Ladd'],
-      roles: OUR_SIDE,
-      minHits: 1
-    },
-    theirs: {
-      terms: ['new evidence', 'fresh evidence', 'could have', 'should have been'],
-      roles: THEM,
-      minHits: 1
-    },
-    extract: /new evidence|fresh evidence|Ladd v Marshall/i,
-    next: 'State whether new evidence is relied on, and if so why it was not before the lower court.',
-    nextFound: 'Say why that evidence was not before the lower court and what it shows.'
-  },
-  {
-    id: 'transcript',
-    title: 'The transcript',
-    ask: 'Is there a transcript, or an approved note, of the hearing below?',
-    ours: {
-      terms: ['transcript', 'note of', 'recording', 'approved note', 'judge’s note', "judge's note"],
-      roles: OUR_SIDE,
-      minHits: 1
-    },
-    theirs: {
-      terms: ['transcript', 'note', 'recording'],
-      roles: COURT,
-      categories: ['Transcripts'],
-      minHits: 1
-    },
-    extract: /transcript|note of the hearing/i,
-    next: 'Add the transcript, or the approved note, of the hearing below.',
-    nextFound: 'Cite the transcript by its printed page and line numbers.'
-  },
-  {
-    id: 'order',
-    title: 'The order sought',
-    ask: 'Exactly what order is asked of the appeal court?',
-    ours: {
-      terms: ['allow the appeal', 'set aside the decision', 'remit', 'order sought', 'seek'],
-      roles: OUR_SIDE,
-      minHits: 1
-    },
-    theirs: { terms: ['oppose', 'resist', 'dismiss the appeal'], roles: ['Other party'], minHits: 1 },
-    extract: /relief|allow the appeal|remit/i,
-    next: 'Add the part of the appellant’s notice that states the order sought.',
-    nextFound: 'State the order sought in the words of that paragraph.'
-  }
+export const GROUND_TYPES = [
+  'Wrong - law',
+  'Wrong - fact',
+  'Wrong - discretion or case management',
+  'Unjust - serious irregularity'
 ];
 
-const SECOND_APPEAL = [
-  {
-    id: 'decision',
-    title: 'The decision appealed and the first appeal',
-    ask: 'Which decision is appealed, and what did the first appeal court decide?',
-    ours: {
-      terms: ['first appeal', 'refused permission', 'appeal dismissed', 'second appeal'],
-      roles: OUR_SIDE,
-      minHits: 1
-    },
-    theirs: {
-      terms: ['refused', 'dismissed the appeal', 'permission to appeal'],
-      roles: COURT,
-      categories: ['Judgments', 'Orders'],
-      minHits: 1
-    },
-    extract: /second appeal|CPR 52\.7|first appeal/i,
-    next: 'Add the decision appealed and the order that refused the first appeal.',
-    nextFound: 'Set out the decision and the refusal of the first appeal, with their dates.'
-  },
-  {
-    id: 'principle',
-    title: 'An important point of principle or practice (CPR 52.7(2)(a))',
-    ask: 'Does the appeal raise an important point of principle or practice?',
-    ours: {
-      terms: ['point of principle', 'principle or practice', 'important point'],
-      roles: OUR_SIDE,
-      minHits: 1
-    },
-    theirs: {
-      terms: ['point of principle', 'principle or practice', 'important'],
-      roles: THEM,
-      minHits: 1
-    },
-    extract: /principle or practice|CPR 52\.7/i,
-    next: 'State the point of principle or practice and why it is important, or accept that this limb is not met.',
-    nextFound: 'Tie the point of principle to that paragraph.'
-  },
-  {
-    id: 'compelling',
-    title: 'Some other compelling reason (CPR 52.7(2)(b))',
-    ask: 'Is there some other compelling reason for the appeal to be heard?',
-    ours: {
-      terms: ['compelling reason', 'other compelling', 'compelling'],
-      roles: OUR_SIDE,
-      minHits: 1
-    },
-    theirs: {
-      terms: ['compelling reason', 'no compelling', 'not compelling'],
-      roles: THEM,
-      minHits: 1
-    },
-    extract: /compelling reason|CPR 52\.7/i,
-    next: 'State the other compelling reason relied on, or accept that this limb is not met.',
-    nextFound: 'Tie the compelling reason to that paragraph.'
-  }
+export const PERMISSION_OPTIONS = [
+  'Not yet sought',
+  'Granted by the lower court',
+  'Granted by the appeal court',
+  'Refused at a hearing by the appeal court',
+  'Refused on paper by the appeal court'
 ];
 
-function buildFromSpecs(specs, record, extracts) {
-  return specs.map((spec, index) => {
-    const ours = line(findAnswer(record, spec.ours));
-    const theirs = line(findAnswer(record, spec.theirs));
-    const ext = storedExtractFor(extracts, spec.extract);
+const NEW_EVIDENCE_OPTIONS = ['No', 'Yes'];
+
+const RANK = { Weak: 0, Arguable: 1, Reasonable: 2, Strong: 3 };
+
+const CEILING = (a, b) => (RANK[a] <= RANK[b] ? a : b);
+
+export function emptyAppeal() {
+  return {
+    route: '',
+    decision_date: '',
+    lower_court_deadline: '',
+    filed_date: '',
+    delay_reason: '',
+    permission: '',
+    important_point: '',
+    grounds: [],
+    new_evidence: '',
+    new_evidence_reason: '',
+    transcript_ordered: false,
+    order_sought: ''
+  };
+}
+
+export function emptyGround() {
+  return {
+    type: 'Wrong - law',
+    passage_document: '',
+    passage_ref: '',
+    passage_quote: '',
+    error: '',
+    outcome: '',
+    extract_id: '',
+    lawyer_reviewed: false
+  };
+}
+
+export { NEW_EVIDENCE_OPTIONS };
+
+function addDays(isoDate, days) {
+  if (!isoDate) return '';
+  const base = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(base.getTime())) return '';
+  base.setUTCDate(base.getUTCDate() + days);
+  return base.toISOString().slice(0, 10);
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function dated(isoDate) {
+  return formatDate(isoDate) || isoDate;
+}
+
+function courtDocuments(record = {}) {
+  return (record?.documents || []).filter((doc) => ['Judgments', 'Orders'].includes(doc.category));
+}
+
+function transcriptDocuments(record = {}) {
+  return (record?.documents || []).filter((doc) => doc.category === 'Transcripts');
+}
+
+function extractById(extracts = []) {
+  return (id) => (extracts || []).find((extract) => extract.id === id) || null;
+}
+
+function isChecked(extract) {
+  return Boolean(extract) && (extract.status || CHECKED) === CHECKED;
+}
+
+// One ground: no passage or no error is Weak; effect or checked authority missing is
+// Arguable; complete is Reasonable; complete and reviewed by a lawyer is Strong.
+export function rateGround(ground = {}, extracts = []) {
+  const extract = extractById(extracts)(ground.extract_id);
+  const passage = Boolean(String(ground.passage_document || '').trim());
+  const error = Boolean(String(ground.error || '').trim());
+  const effect = Boolean(String(ground.outcome || '').trim());
+  const authority = isChecked(extract);
+
+  if (!passage || !error) {
     return {
-      id: spec.id,
-      number: index + 1,
-      title: spec.title,
-      ask: spec.ask,
-      ours,
-      theirs,
-      gap: gapFor(ours, theirs),
-      next: ours ? spec.nextFound : spec.next,
-      authority: ext,
-      ...rate(ours, theirs, ext)
-    };
-  });
-}
-
-// The decision and the appellant's notice, both dated in the record.
-function appealDates(record = {}) {
-  const documents = record?.documents || [];
-  const decision =
-    documents
-      .filter((doc) => ['Judgments', 'Orders'].includes(doc.category) && doc.doc_date)
-      .sort((a, b) => String(b.doc_date).localeCompare(String(a.doc_date)))[0] || null;
-  const notice =
-    documents.find(
-      (doc) =>
-        (doc.category === "Appellant's notice" || doc.category === 'Application notices') && doc.doc_date
-    ) || null;
-  return { decision, notice };
-}
-
-// 21 days from the decision, unless the lower court set another period.
-function deadlineIssue(record, extracts) {
-  const { decision, notice } = appealDates(record);
-  const ext = storedExtractFor(extracts, /21 days|time for appealing|CPR 52\.12/i);
-  const ours = line(
-    findAnswer(record, {
-      terms: ['extension of time', 'out of time', 'in time', '21 days'],
-      roles: OUR_SIDE,
-      minHits: 1
-    })
-  );
-  const theirs = line(
-    findAnswer(record, {
-      terms: ['out of time', 'extension of time', '21 days'],
-      roles: THEM,
-      minHits: 1
-    })
-  );
-  const days = decision && notice ? daysBetween(decision.doc_date, notice.doc_date) : null;
-
-  let verdict;
-  if (days === null) {
-    verdict = {
       rating: 'Weak',
-      reason:
-        'The record does not show both the date of the decision and the date of the appellant’s notice, so the 21 days cannot be measured.'
+      missing: [
+        !passage ? 'the passage attacked, picked from a court document in the record' : '',
+        !error ? 'what the judge got wrong' : ''
+      ].filter(Boolean)
     };
-  } else if (days <= TIME_TO_APPEAL_DAYS) {
-    verdict = {
+  }
+  if (!effect || !authority) {
+    return {
       rating: 'Arguable',
-      reason: `The appellant’s notice is ${days} day${days === 1 ? '' : 's'} after the decision, inside the 21 days.${
-        ext ? ' The checked extract sets the rule.' : ' A checked extract of the time limit would make it Strong.'
-      }`
+      missing: [
+        !effect ? 'why the result would have been different' : '',
+        !authority ? 'a checked authority extract' : ''
+      ].filter(Boolean)
     };
-  } else {
-    verdict = {
+  }
+  if (!ground.lawyer_reviewed) {
+    return { rating: 'Reasonable', missing: ['a lawyer’s review of the ground'] };
+  }
+  return { rating: 'Strong', missing: [] };
+}
+
+function decisionIssue(appeal, record) {
+  const judgment = courtDocuments(record)[0] || null;
+  const date = appeal.decision_date || '';
+  const complete = Boolean(judgment) && Boolean(date);
+
+  return {
+    id: 'decision',
+    kind: 'appeal',
+    number: 1,
+    title: 'The decision appealed and its date',
+    ask: 'Is the judgment or order appealed in the record, and is its date entered?',
+    rating: complete ? 'Strong' : 'Weak',
+    basis: [
+      judgment ? `In the record: ${judgment.name}` : 'No judgment or order is in the record.',
+      date ? `Date entered: ${dated(date)}` : 'No date is entered.'
+    ],
+    gap: complete
+      ? 'The decision is in the record and its date is entered.'
+      : [
+          !judgment ? 'the judgment or order appealed is not in the record' : '',
+          !date ? 'the date of the decision is not entered' : ''
+        ]
+          .filter(Boolean)
+          .join(', and ') + '.',
+    next: complete
+      ? 'Keep the date of the decision in the grounds and in the appellant’s notice.'
+      : 'Upload the judgment or order appealed and enter its date.',
+    reason: complete
+      ? `The decision is in the record and its date, ${dated(date)}, is entered.`
+      : 'The decision, or its date, is missing, so the appeal cannot be dated or measured.'
+  };
+}
+
+function timeLimitIssue(appeal) {
+  const decisionDate = appeal.decision_date || '';
+  const lowerDeadline = appeal.lower_court_deadline || '';
+  const deadline = lowerDeadline || addDays(decisionDate, TIME_TO_APPEAL_DAYS);
+  const filed = appeal.filed_date || '';
+  const reason = String(appeal.delay_reason || '').trim();
+
+  const basis = [
+    decisionDate ? `Decision date: ${dated(decisionDate)}` : 'Decision date: not entered.',
+    deadline
+      ? `Deadline: ${dated(deadline)}${lowerDeadline ? ' (the lower court’s deadline)' : ' (21 days after the decision, CPR 52.12)'}`
+      : 'Deadline: cannot be worked out until the decision date is entered.',
+    filed ? `Filed: ${dated(filed)}` : 'Filed: not yet filed.'
+  ];
+
+  const warning =
+    'Some appeals have different time limits. Check the rule and any direction for this appeal before filing.';
+
+  const common = {
+    id: 'time_limit',
+    kind: 'appeal',
+    number: 2,
+    title: 'Time limit for appealing (CPR 52.12)',
+    ask: 'Was the appeal filed inside the time limit: the lower court’s deadline if one was set, otherwise 21 days after the date of the decision?',
+    basis,
+    warning
+  };
+
+  if (!deadline) {
+    return {
+      ...common,
       rating: 'Weak',
-      reason: `The appellant’s notice is ${days} days after the decision, outside the 21 days: an extension of time is needed, with the reason for the delay.`
+      gap: 'The decision date is not entered, so the deadline cannot be worked out.',
+      next: 'Enter the date of the decision, and any deadline the lower court set.',
+      reason: 'Without the decision date the 21 days cannot be measured.'
+    };
+  }
+
+  const late = filed ? daysBetween(deadline, filed) > 0 : daysBetween(deadline, today()) > 0;
+
+  if (!late) {
+    if (filed) {
+      return {
+        ...common,
+        rating: 'Strong',
+        gap: `Filed on ${dated(filed)}, inside the deadline of ${dated(deadline)}.`,
+        next: 'Keep both dates in the appellant’s notice so the court can see the appeal is in time.',
+        reason: `The appeal was filed on ${dated(filed)}, inside the deadline of ${dated(deadline)}.`
+      };
+    }
+    return {
+      ...common,
+      rating: 'Reasonable',
+      gap: `Not filed yet. Still in time until ${dated(deadline)}.`,
+      next: `File the appeal by ${dated(deadline)}.`,
+      reason: `The appeal has not been filed yet, but it is still in time: the deadline is ${dated(deadline)}.`
+    };
+  }
+
+  const extension = 'An extension of time is needed (CPR 52.15 and 3.1(2)(a)).';
+
+  if (reason) {
+    return {
+      ...common,
+      rating: 'Arguable',
+      gap: `Late${filed ? `: filed on ${dated(filed)}` : ''}, after the deadline of ${dated(deadline)}. A reason for the delay is entered.`,
+      next: `Apply for an extension of time and put the reason for the delay in the appellant’s notice. ${extension}`,
+      reason: `The deadline was ${dated(deadline)} and the appeal is late. A reason for the delay is entered, but the court must still grant an extension.`
     };
   }
 
   return {
-    id: 'deadline',
-    number: 2,
-    title: 'Deadline: 21 days from the decision',
-    ask: 'Was the appellant’s notice filed within 21 days of the decision, unless the lower court set another period?',
-    ours,
-    theirs,
-    measured: days,
-    gap:
-      days === null
-        ? 'The decision and the appellant’s notice are not both dated in the record.'
-        : days <= TIME_TO_APPEAL_DAYS
-          ? `The notice is ${days} day${days === 1 ? '' : 's'} after the decision, inside the 21 days.`
-          : `The notice is ${days} days after the decision, outside the 21 days.`,
-    next:
-      days === null
-        ? 'Confirm the date of the decision and the date of the appellant’s notice.'
-        : days <= TIME_TO_APPEAL_DAYS
-          ? 'Keep both dates in the grounds so the court can see the appeal is in time.'
-          : 'Apply for an extension of time and explain the delay.',
-    authority: ext,
-    ...verdict
+    ...common,
+    rating: 'Weak',
+    gap: `Late${filed ? `: filed on ${dated(filed)}` : ''}, after the deadline of ${dated(deadline)}. No reason for the delay is entered.`,
+    next: `Enter the reason for the delay. ${extension}`,
+    reason: `The deadline was ${dated(deadline)} and the appeal is late with no reason for the delay recorded.`
   };
 }
 
-export function buildAppealIssues({ route = 'First appeal', record = {}, extracts = [] } = {}) {
-  const chosen = normaliseRoute(route);
-  if (chosen === 'First appeal') {
-    const [decision, ...rest] = buildFromSpecs(FIRST_APPEAL, record, extracts);
-    const deadline = deadlineIssue(record, extracts);
-    const others = rest.map((issue, index) => ({ ...issue, number: index + 3 }));
-    return [decision, deadline, ...others];
+function permissionIssue(appeal, route, grounds) {
+  const second = normaliseRoute(route) === 'Second appeal';
+  const rule = second ? 'CPR 52.7' : 'CPR 52.6';
+  const test = second
+    ? 'a real prospect of success AND an important point of principle or practice, or some other compelling reason'
+    : 'a real prospect of success, or some other compelling reason';
+  const permission = appeal.permission || '';
+  const bestGround = grounds.reduce(
+    (best, ground) => (RANK[ground.rating] > RANK[best] ? ground.rating : best),
+    'Weak'
+  );
+  const importantPoint = String(appeal.important_point || '').trim();
+
+  const common = {
+    id: 'permission',
+    kind: 'appeal',
+    number: 3,
+    title: `Permission to appeal (${rule})`,
+    ask: `Permission is granted only if the appeal has ${test}. Where does permission stand?`,
+    basis: [
+      `Permission: ${permission || 'not yet sought'}.`,
+      `The best ground is ${bestGround.toLowerCase()}.`
+    ]
+  };
+
+  if (second) {
+    common.basis.push(
+      importantPoint
+        ? 'An important point of principle or practice is written down.'
+        : 'No important point of principle or practice is written down.'
+    );
   }
-  if (chosen === 'Second appeal') return buildFromSpecs(SECOND_APPEAL, record, extracts);
-  return [];
+
+  if (/^granted/i.test(permission)) {
+    return {
+      ...common,
+      rating: 'Strong',
+      gap: 'Permission has been granted.',
+      next: 'Put the order granting permission with the appeal papers.',
+      reason: `Permission has been granted ${permission.toLowerCase()}.`
+    };
+  }
+
+  if (/refused at a hearing/i.test(permission)) {
+    return {
+      ...common,
+      rating: 'Weak',
+      gap: 'Permission was refused at a hearing by the appeal court.',
+      next: 'Get legal advice. A refusal at a hearing by the appeal court normally ends this route.',
+      reason: 'Permission was refused at a hearing by the appeal court, which normally ends the appeal route.'
+    };
+  }
+
+  let ceiling = CEILING(bestGround, 'Reasonable');
+  if (second && !importantPoint) ceiling = CEILING(ceiling, 'Arguable');
+
+  const rating = CEILING(ceiling, bestGround);
+  const missing = [
+    bestGround === 'Weak' ? 'a ground that carries a real prospect of success' : '',
+    second && !importantPoint ? 'the important point of principle or practice (CPR 52.7)' : ''
+  ].filter(Boolean);
+
+  return {
+    ...common,
+    rating,
+    gap: missing.length
+      ? `Permission is not in place. Missing: ${missing.join(', and ')}.`
+      : 'Permission is not in place. The grounds carry it, but permission still has to be obtained.',
+    next: `Ask for permission in the appellant’s notice and tie it to the strongest ground. It is capped at Reasonable until it is granted.`,
+    reason: `Permission has not been granted, so the rating follows the best ground and cannot go above Reasonable.`
+  };
+}
+
+function groundsIssue(appeal, extracts) {
+  const grounds = (appeal.grounds || []).map((ground) => ({
+    ...ground,
+    ...rateGround(ground, extracts)
+  }));
+  const best = grounds.reduce(
+    (top, ground) => (!top || RANK[ground.rating] > RANK[top.rating] ? ground : top),
+    null
+  );
+  const weak = grounds.filter((ground) => ground.rating === 'Weak');
+  const extract = best ? extractById(extracts)(best.extract_id) : null;
+
+  if (grounds.length === 0) {
+    return {
+      id: 'grounds',
+      kind: 'appeal',
+      number: 4,
+      title: 'The grounds of appeal (CPR 52.21(3))',
+      ask: 'Each ground must say the decision was wrong, or that there was a serious procedural irregularity, with the passage attacked, the error, and why the result would have been different.',
+      rating: 'Weak',
+      basis: ['No ground has been entered.'],
+      gap: 'No ground of appeal has been entered.',
+      next: 'Add each ground: the type, the passage attacked, the error, why the result would have been different, and a checked authority extract.',
+      reason: 'No ground of appeal has been entered.'
+    };
+  }
+
+  const counted = grounds
+    .map((ground, index) => `ground ${index + 1} is ${ground.rating.toLowerCase()}`)
+    .join(', ');
+
+  return {
+    id: 'grounds',
+    kind: 'appeal',
+    number: 4,
+    title: 'The grounds of appeal (CPR 52.21(3))',
+    ask: 'Each ground must say the decision was wrong, or that there was a serious procedural irregularity, with the passage attacked, the error, and why the result would have been different.',
+    rating: best ? best.rating : 'Weak',
+    basis: grounds.map(
+      (ground, index) =>
+        `Ground ${index + 1} (${ground.type || 'type not chosen'}): ${ground.rating}${
+          ground.missing.length ? ` — missing ${ground.missing.join(', ')}` : ''
+        }`
+    ),
+    gap: weak.length
+      ? `${weak.length} of ${grounds.length} grounds ${weak.length === 1 ? 'is' : 'are'} weak. The best ground sets the rating: ${counted}.`
+      : `The best ground sets the rating: ${counted}.`,
+    next: weak.length
+      ? `Fix or drop the weak ground${weak.length === 1 ? '' : 's'}: add the missing passage, error, effect or checked authority extract, or take ${weak.length === 1 ? 'it' : 'them'} out.`
+      : best?.rating === 'Reasonable'
+        ? 'Have a lawyer review the grounds: a reviewed ground reaches Strong.'
+        : 'Keep the grounds and their passages as they are.',
+    authority: extract
+      ? { paragraph_ref: extract.paragraph_ref, quote: extract.extract_text }
+      : null,
+    reason: best
+      ? `The best ground sets the rating. Ground ${grounds.indexOf(best) + 1} is ${best.rating.toLowerCase()}.`
+      : 'No ground of appeal has been entered.'
+  };
+}
+
+function newEvidenceIssue(appeal) {
+  const used = /^yes/i.test(appeal.new_evidence || '');
+  const reason = String(appeal.new_evidence_reason || '').trim();
+
+  const common = {
+    id: 'new_evidence',
+    kind: 'appeal',
+    number: 5,
+    title: 'New evidence (CPR 52.21(2))',
+    ask: 'Is new evidence relied on, and if so why was it not before the lower court?',
+    basis: [used ? 'New evidence is relied on.' : 'No new evidence is relied on.']
+  };
+
+  if (!used) {
+    return {
+      ...common,
+      rating: 'Strong',
+      gap: 'No new evidence is relied on, so the appeal does not have to meet the new evidence test.',
+      next: 'Keep it that way, or enter the reason if new evidence is later relied on.',
+      reason: 'No new evidence is relied on.'
+    };
+  }
+
+  if (reason) {
+    return {
+      ...common,
+      rating: 'Arguable',
+      gap: 'New evidence is relied on and a reason is entered.',
+      next: 'Tie the reason to the record and to why the evidence could not have been obtained for the hearing below.',
+      reason: 'New evidence is relied on. A reason is entered, but the court still has to allow it.'
+    };
+  }
+
+  return {
+    ...common,
+    rating: 'Weak',
+    gap: 'New evidence is relied on and no reason is entered.',
+    next: 'Enter why the evidence was not before the lower court, or stop relying on it.',
+    reason: 'New evidence is relied on with no reason for why it was not before the lower court.'
+  };
+}
+
+function reasonsIssue(appeal, record) {
+  const judgment = courtDocuments(record)[0] || null;
+  const transcript = transcriptDocuments(record)[0] || null;
+  const ordered = appeal.transcript_ordered === true;
+  const inRecord = judgment || transcript;
+
+  const basis = [
+    judgment ? `Judgment in the record: ${judgment.name}` : 'No judgment is in the record.',
+    transcript ? `Transcript in the record: ${transcript.name}` : 'No transcript is in the record.',
+    ordered ? 'The transcript has been ordered.' : 'The transcript has not been ordered.'
+  ];
+
+  if (inRecord) {
+    return {
+      id: 'reasons',
+      kind: 'appeal',
+      number: 6,
+      title: 'The judge’s reasons',
+      ask: 'Are the judge’s reasons in the record, so the grounds can be tied to what the judge actually said?',
+      rating: 'Strong',
+      basis,
+      gap: 'The judge’s reasons are in the record.',
+      next: 'Quote the reasons by paragraph, or by transcript page and line.',
+      reason: `The judge’s reasons are in the record: ${inRecord.name}.`
+    };
+  }
+
+  if (ordered) {
+    return {
+      id: 'reasons',
+      kind: 'appeal',
+      number: 6,
+      title: 'The judge’s reasons',
+      ask: 'Are the judge’s reasons in the record, so the grounds can be tied to what the judge actually said?',
+      rating: 'Arguable',
+      basis,
+      gap: 'Neither the judgment nor the transcript is in the record. The transcript has been ordered.',
+      next: 'Add the transcript to the record as soon as it arrives, and the judgment if it is not there.',
+      reason: 'The transcript has been ordered, but neither the judgment nor the transcript is in the record yet.'
+    };
+  }
+
+  return {
+    id: 'reasons',
+    kind: 'appeal',
+    number: 6,
+    title: 'The judge’s reasons',
+    ask: 'Are the judge’s reasons in the record, so the grounds can be tied to what the judge actually said?',
+    rating: 'Weak',
+    basis,
+    gap: 'Neither the judgment nor the transcript is in the record, and the transcript has not been ordered.',
+    next: 'Order the transcript and add the judgment to the record.',
+    reason: 'Neither the judgment nor the transcript is in the record.'
+  };
+}
+
+function orderSoughtIssue(appeal) {
+  const written = String(appeal.order_sought || '').trim();
+
+  return {
+    id: 'order_sought',
+    kind: 'appeal',
+    number: 7,
+    title: 'The order sought',
+    ask: 'Exactly what order is asked of the appeal court?',
+    rating: written ? 'Strong' : 'Weak',
+    basis: [written ? `Order sought: ${written.slice(0, 200)}` : 'No order is written down.'],
+    gap: written ? 'The order sought is written down.' : 'No order sought has been written down.',
+    next: written
+      ? 'Keep the order sought in the words used in the appellant’s notice.'
+      : 'Write the order sought: allow the appeal, set aside or vary the decision, remit, or whatever is asked.',
+    reason: written ? 'The order sought is written down.' : 'No order sought has been written down.'
+  };
+}
+
+// The seven issues an appeal is rated on.
+export function buildAppealIssues({ route = 'First appeal', appeal = {}, record = {}, extracts = [] } = {}) {
+  const details = { ...emptyAppeal(), ...(appeal || {}) };
+  const grounds = groundsIssue(details, extracts);
+
+  return [
+    decisionIssue(details, record),
+    timeLimitIssue(details),
+    permissionIssue(details, route, (details.grounds || []).map((ground) => rateGround(ground, extracts))),
+    grounds,
+    newEvidenceIssue(details),
+    reasonsIssue(details, record),
+    orderSoughtIssue(details)
+  ];
 }
 
 // The issues rated for this matter's route. The seven gateway issues are for
 // Set aside / vary only.
-export function buildRouteIssues({ route = '', record = {}, extracts = [], promptness = null } = {}) {
+export function buildRouteIssues({ route = '', appeal = {}, record = {}, extracts = [], promptness = null } = {}) {
   const chosen = normaliseRoute(route);
   if (chosen === 'Set aside / vary') {
     return buildGateway({ record, extracts, promptness, route: chosen });
   }
-  return buildAppealIssues({ route: chosen, record, extracts });
+  if (isAppealRoute(chosen)) {
+    return buildAppealIssues({ route: chosen, appeal, record, extracts });
+  }
+  return [];
 }

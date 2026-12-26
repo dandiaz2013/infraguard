@@ -49,6 +49,7 @@ export default function GatewayPanel({
   historyByIssue = {},
   onSaveApproach,
 }) {
+  const appealIssues = issues.length > 0 && issues.every((issue) => issue.kind === 'appeal');
   const ceiling = ceilingLine(
     issues.map((issue) => ({
       label: issue.title,
@@ -62,7 +63,10 @@ export default function GatewayPanel({
       <CardHeader>
         <CardTitle className="text-base">{issues.length ? 'Issues rated for this route' : 'Issues'}</CardTitle>
         <CardDescription>
-          {issues.length} issue{issues.length === 1 ? '' : 's'}, each with an Evidence rating and an Argument rating.{' '}
+          {issues.length} issue{issues.length === 1 ? '' : 's'}
+          {appealIssues
+            ? ', each rated in code from the appeal details and the record. '
+            : ', each with an Evidence rating and an Argument rating. '}
           {INDICATIVE}
         </CardDescription>
         {ceiling && (
@@ -125,8 +129,24 @@ export default function GatewayPanel({
               )}
 
               <div className="grid gap-2 sm:grid-cols-2">
-                <Answer label="Our answer from the record" answer={issue.ours} onOpenRecord={onOpenRecord} />
-                <Answer label="Their answer from the record" answer={issue.theirs} onOpenRecord={onOpenRecord} />
+                {issue.kind === 'appeal' ? (
+                  <div className="sm:col-span-2 rounded border border-slate-200 bg-slate-50 p-2">
+                    <p className="text-[10px] uppercase tracking-wide text-slate-500">What the rating rests on</p>
+                    <ul className="mt-1 space-y-0.5">
+                      {(issue.basis || []).map((row, position) => (
+                        <li key={position} className="text-xs text-slate-800">
+                          • {row}
+                        </li>
+                      ))}
+                    </ul>
+                    {issue.warning && <p className="mt-1 text-[11px] text-amber-900">{issue.warning}</p>}
+                  </div>
+                ) : (
+                  <>
+                    <Answer label="Our answer from the record" answer={issue.ours} onOpenRecord={onOpenRecord} />
+                    <Answer label="Their answer from the record" answer={issue.theirs} onOpenRecord={onOpenRecord} />
+                  </>
+                )}
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2 border-t border-slate-100 pt-2">
@@ -147,16 +167,18 @@ export default function GatewayPanel({
                 </p>
               )}
 
-              <IssueApproachPanel
-                issue={issue}
-                approaches={approachesFor(issue, record, extracts)}
-                record={record}
-                extracts={extracts}
-                saved={savedByIssue[issue.id] || null}
-                history={historyByIssue[issue.id] || []}
-                onChange={onSaveApproach}
-                onOpenRecord={onOpenRecord}
-              />
+              {issue.kind !== 'appeal' && (
+                <IssueApproachPanel
+                  issue={issue}
+                  approaches={approachesFor(issue, record, extracts)}
+                  record={record}
+                  extracts={extracts}
+                  saved={savedByIssue[issue.id] || null}
+                  history={historyByIssue[issue.id] || []}
+                  onChange={onSaveApproach}
+                  onOpenRecord={onOpenRecord}
+                />
+              )}
             </div>
           );
         })}

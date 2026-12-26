@@ -2,6 +2,7 @@
 import { normalise } from '@/lib/authorityCheck';
 import { buildChronology } from '@/lib/chronology';
 import { isExtractChecked } from '@/lib/extractStatus';
+import { isAppealRoute } from '@/lib/matterRoute';
 
 export const RATINGS = ['Weak', 'Arguable', 'Reasonable', 'Strong'];
 
@@ -46,6 +47,7 @@ export function computeProspects({
   legalTests = [],
   gap = null,
   record = null,
+  route = '',
 } = {}) {
   const draft = String(text || '');
 

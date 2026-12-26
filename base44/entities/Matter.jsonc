@@ -39,6 +39,122 @@
       "default": "Set aside / vary",
       "description": "Which route the matter takes. The seven gateway issues apply only to Set aside / vary."
     },
+    "appeal": {
+      "type": "object",
+      "description": "Appeal details. Rated in code from these entries and the record; no AI.",
+      "properties": {
+        "route": {
+          "type": "string",
+          "enum": [
+            "First appeal",
+            "Second appeal"
+          ],
+          "description": "First appeal is CPR 52.6; second appeal is CPR 52.7"
+        },
+        "decision_date": {
+          "type": "string",
+          "format": "date",
+          "description": "Date of the decision appealed, from the judgment or order itself"
+        },
+        "lower_court_deadline": {
+          "type": "string",
+          "format": "date",
+          "description": "Deadline the lower court set, if it set one; otherwise 21 days after the decision"
+        },
+        "filed_date": {
+          "type": "string",
+          "format": "date",
+          "description": "Date the appeal was filed"
+        },
+        "delay_reason": {
+          "type": "string",
+          "description": "Reason for any delay, for an extension of time"
+        },
+        "permission": {
+          "type": "string",
+          "enum": [
+            "Not yet sought",
+            "Granted by the lower court",
+            "Granted by the appeal court",
+            "Refused at a hearing by the appeal court",
+            "Refused on paper by the appeal court"
+          ],
+          "description": "Where permission to appeal stands"
+        },
+        "important_point": {
+          "type": "string",
+          "description": "The important point of principle or practice, for a second appeal (CPR 52.7)"
+        },
+        "grounds": {
+          "type": "array",
+          "description": "Each ground of appeal, with the passage attacked and what is wrong with it",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Wrong - law",
+                  "Wrong - fact",
+                  "Wrong - discretion or case management",
+                  "Unjust - serious irregularity"
+                ]
+              },
+              "passage_document": {
+                "type": "string",
+                "description": "Court document in the record the passage comes from"
+              },
+              "passage_ref": {
+                "type": "string",
+                "description": "Paragraph, page or line reference of the passage attacked"
+              },
+              "passage_quote": {
+                "type": "string",
+                "description": "The passage attacked, word for word"
+              },
+              "error": {
+                "type": "string",
+                "description": "What the judge got wrong"
+              },
+              "outcome": {
+                "type": "string",
+                "description": "Why the result would have been different"
+              },
+              "extract_id": {
+                "type": "string",
+                "description": "Checked authority extract for this ground"
+              },
+              "lawyer_reviewed": {
+                "type": "boolean",
+                "default": false,
+                "description": "A lawyer has reviewed this ground and thinks it has a real prospect of success"
+              }
+            }
+          }
+        },
+        "new_evidence": {
+          "type": "string",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "description": "Whether new evidence is relied on (CPR 52.21(2))"
+        },
+        "new_evidence_reason": {
+          "type": "string",
+          "description": "Why the new evidence was not before the lower court"
+        },
+        "transcript_ordered": {
+          "type": "boolean",
+          "default": false,
+          "description": "True when the transcript of the hearing below has been ordered"
+        },
+        "order_sought": {
+          "type": "string",
+          "description": "The order asked of the appeal court"
+        }
+      }
+    },
     "court": {
       "type": "string",
       "description": "Court or tribunal"
