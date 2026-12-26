@@ -83,17 +83,22 @@ export function computeMerits({ answers = {}, usages = [], caseLawById = {} } = 
   const adjustment = supports_points + against_points;
   const total = Math.max(0, Math.min(100, base_score + adjustment));
 
-  // Limitation comes first. Out of time caps the band at Poor; unsure caps it at Speculative.
+  // Limitation comes first. Out of time caps the band at Poor; unsure, or not
+  // answered, cannot go above Speculative.
   const limitation = answers.limitation;
   const scored = bandForScore(total);
+  const aboveSpeculative = BAND_ORDER.indexOf(scored) > BAND_ORDER.indexOf('Speculative');
   let band = scored;
   let band_note = '';
   if (limitation === 'No') {
     band = 'Poor';
     band_note = OUT_OF_TIME;
-  } else if (limitation === 'Unsure' && BAND_ORDER.indexOf(scored) > BAND_ORDER.indexOf('Speculative')) {
-    band = 'Speculative';
-    band_note = 'Limitation is unsure, so the band is capped at Speculative.';
+  } else if (limitation === 'Unsure') {
+    if (aboveSpeculative) band = 'Speculative';
+    band_note = 'Limitation is unsure, so the band cannot go above Speculative.';
+  } else if (!ANSWER_OPTIONS.includes(limitation)) {
+    if (aboveSpeculative) band = 'Speculative';
+    band_note = 'Limitation is not answered, so the band cannot go above Speculative.';
   }
 
   return {

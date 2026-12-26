@@ -93,8 +93,8 @@ export default function ArgumentBuilder() {
   const migrated = useRef('');
 
   const { data: matters = [] } = useQuery({
-    queryKey: ['matters'],
-    queryFn: () => base44.entities.Matter.filter({ status: 'Active' })
+    queryKey: ['matters', 'open'],
+    queryFn: () => base44.entities.Matter.filter({ status: { $ne: 'Closed' } })
   });
 
   const { data: currentMatter } = useQuery({

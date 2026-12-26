@@ -56,8 +56,8 @@ export default function DocumentGenerator() {
   const queryClient = useQueryClient();
 
   const { data: matters = [] } = useQuery({
-    queryKey: ['matters'],
-    queryFn: () => base44.entities.Matter.filter({ status: 'Active' })
+    queryKey: ['matters', 'open'],
+    queryFn: () => base44.entities.Matter.filter({ status: { $ne: 'Closed' } })
   });
 
   const { data: authorities = [] } = useQuery({
@@ -287,7 +287,7 @@ export default function DocumentGenerator() {
         '-version_number',
         1
       );
-      return args[0];
+      return args[0] || null;
     },
     enabled: !!selectedMatter
   });

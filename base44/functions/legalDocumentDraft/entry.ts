@@ -256,7 +256,9 @@ Deno.serve(async (req) => {
         .join('\n')}`
       : '';
 
-    const prompt = `You are JurisAI, drafting a ${documentType} for the ${ctx.ourSide || 'party'} in ${ctx.court || 'the court'}, for filing.
+    const prompt = `${DOCUMENT_PROMPTS[documentType]}
+
+You are JurisAI, drafting a ${documentType} for the ${ctx.ourSide || 'party'} in ${ctx.court || 'the court'}, for filing.
 
 ## THE APPLICATION BEING DRAFTED — state this expressly in the document
 ${applicationBlock(application, order, ctx)}
