@@ -283,7 +283,7 @@ export function buildFieldGroups({
   groups.push({
     id: 'gateway',
     label: 'Gateway answers',
-    hint: 'Each of the seven gateway issues, answered from the record or in your own words.',
+    hint: 'Each issue for this route, answered from the record or in your own words.',
     fields: gateway.map((issue) => {
       const key = `gateway:${issue.id}`;
       return makeField({

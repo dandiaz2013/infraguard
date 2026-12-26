@@ -60,9 +60,10 @@ export default function GatewayPanel({
   return (
     <Card className="shadow-md" id="gateway">
       <CardHeader>
-        <CardTitle className="text-base">Gateway issues</CardTitle>
+        <CardTitle className="text-base">{issues.length ? 'Issues rated for this route' : 'Issues'}</CardTitle>
         <CardDescription>
-          Seven issues, each with an Evidence rating and an Argument rating. {INDICATIVE}
+          {issues.length} issue{issues.length === 1 ? '' : 's'}, each with an Evidence rating and an Argument rating.{' '}
+          {INDICATIVE}
         </CardDescription>
         {ceiling && (
           <p className="mt-1 flex items-start gap-1 rounded border border-slate-300 bg-slate-50 p-2 text-[11px] text-slate-800">
@@ -73,6 +74,11 @@ export default function GatewayPanel({
       </CardHeader>
 
       <CardContent className="space-y-3">
+        {issues.length === 0 && (
+          <p className="text-xs text-slate-600">
+            No issues are rated for this route. The seven gateway issues apply only to Set aside / vary.
+          </p>
+        )}
         {issues.map((issue) => {
           const rating = RATING[issue.rating] || RATING.Weak;
           const Icon = rating.Icon;

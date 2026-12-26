@@ -51,11 +51,11 @@ export default function FactExpansionsCard({
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={onGenerate} disabled={isGenerating}>
             {isGenerating ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Sparkles className="h-4 w-4 mr-1" />}
-            Build the argument around the seven issues
+            Build the argument around the issues
           </Button>
           <Button size="sm" variant="outline" onClick={onCorrectFacts} disabled={isCorrectingFacts || !canCorrect}>
             <CheckCircle2 className="h-4 w-4 mr-1" />
-            Correct facts
+            Check facts
           </Button>
         </div>
       </CardContent>

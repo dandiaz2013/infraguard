@@ -1,5 +1,27 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
 
+// The fact check returns a list of problems only. It never rewrites the argument:
+// the lawyer decides what to change.
+
+const PROBLEMS_SCHEMA = {
+  type: 'object',
+  properties: {
+    problems: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          problem: { type: 'string' },
+          where: { type: 'string' },
+          fix: { type: 'string' },
+        },
+        required: ['problem'],
+      },
+    },
+  },
+  required: ['problems'],
+};
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
@@ -11,29 +33,35 @@ Deno.serve(async (req) => {
     const factPattern = typeof body.factPattern === 'string' ? body.factPattern : '';
     if (!argument) return Response.json({ error: 'argument is required' }, { status: 400 });
 
-    const prompt = `You are a UK legal fact-checker. Review the following legal argument and identify any factual inaccuracies, unsupported claims, or errors in legal reasoning.
+    const prompt = `You are a UK legal fact-checker. Read the argument below against the facts supplied and list every problem you find.
 
-## Generated Argument
+## Generated argument
 ${argument}
 
-## Original Facts
+## Original facts
 ${factPattern}
 
-## Task
-1. Identify any factual errors or unsupported claims
-2. Check if legal principles are correctly stated
-3. Verify case citations if any
-4. Flag any logical inconsistencies
-5. Provide corrected version if errors found
+## What counts as a problem
+- a fact that is not in the original facts
+- a date, name, sum or document that does not match
+- a legal principle stated without a stored extract
+- a case described without a stored extract
+- a conclusion that does not follow from the facts
+- a logical inconsistency
 
-Return the corrected argument with all factual errors fixed. If no errors, return the original argument with a note that it's accurate.`;
+## Rules
+1. Return the list of problems only. Never rewrite, correct or return the argument itself.
+2. One problem per entry. "where" is the passage or the paragraph number. "fix" says in one sentence what the lawyer must check or supply.
+3. If there is no problem, return an empty list. Never invent a problem.
+4. Do not describe any case from memory.`;
 
     const result = await base44.asServiceRole.integrations.Core.InvokeLLM({
       prompt,
-      add_context_from_internet: true,
+      response_json_schema: PROBLEMS_SCHEMA,
     });
 
-    return Response.json({ argument: typeof result === 'string' ? result : JSON.stringify(result) });
+    const problems = Array.isArray(result?.problems) ? result.problems : [];
+    return Response.json({ problems });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

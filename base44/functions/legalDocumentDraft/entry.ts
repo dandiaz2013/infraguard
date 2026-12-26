@@ -10,6 +10,9 @@ const DOCUMENT_PROMPTS: Record<string, string> = {
   'Defence': 'Draft a robust Defence document following CPR rules. Include proper admissions, denials with reasons, counterclaim if applicable, and clear legal arguments.',
   'Witness Statement': 'Draft a formal Witness Statement complying with CPR Part 32 and Practice Direction 32. Include proper heading, statement of truth, chronological narrative, and exhibits references.',
   'Skeleton Argument': 'Draft a persuasive Skeleton Argument for court submission. Include concise statement of issues, legal propositions with authorities, and structured submissions.',
+  'N244 Application Notice': 'Draft the content of an N244 application notice. Part A: the parties, the claim or case number and the court. Part B: the order the applicant asks for, set out as numbered paragraphs. Part C: the grounds, each tied to a record paragraph and to the rule relied on. Include the evidence relied on, whether the application is to be dealt with without a hearing, the time estimate, and the statement of truth. Mark every missing fact [FACT NEEDED: what is missing] and never invent one.',
+  'Draft Order': 'Draft the order the court is asked to make, in the form the court would seal: the heading, the recitals (UPON reading...), then the numbered paragraphs of the order sought, liberty to apply, costs and the date. Mark every missing term [FACT NEEDED: what is missing] and never invent one.',
+  'N161 Grounds of Appeal': 'Draft the grounds of appeal for an appellant\'s notice (N161). Number each ground, state whether it is that the decision was wrong or that there was a serious procedural irregularity (CPR 52.21(3)), identify the paragraph of the judgment attacked, say why the outcome would have been different, and set out the order sought. Address permission under CPR 52.6, and under CPR 52.7 for a second appeal. Mark every missing fact, date or document [FACT NEEDED: what is missing] and never invent one.',
   'Appeal Grounds': 'Draft comprehensive Grounds of Appeal. Include clear identification of errors, legal basis for appeal, and authorities supporting each ground.',
   'Case Summary': 'Draft a detailed Case Summary covering factual background, legal issues, authorities, and case analysis.',
   'Legal Opinion': 'Draft a formal Legal Opinion with clear structure: instructions, facts, issues, legal analysis, authorities, and advice.',
@@ -95,7 +98,7 @@ function gatewayBlock(gateway: Record<string, any>[]): string {
   return gateway
     .map((issue) => {
       const lines = [
-        `#### Gateway ${issue.number}. ${issue.title}`,
+        `#### Issue ${issue.number}. ${issue.title}`,
         `The question: ${issue.ask || 'not recorded'}`,
         issue.our_answer?.quote
           ? `Our answer: “${issue.our_answer.quote}” (${issue.our_answer.document_name || ''}, ${issue.our_answer.ref || ''})`
@@ -270,7 +273,7 @@ ${authoritiesContext}${buildMainAuthorityBlock(mainAuthorities)}
 ${paragraphBlock(paragraphs, labels)}
 
 ## THE ARGUMENT WORK — this document is built from it
-### The seven gateway issues
+### The issues rated for this route
 ${gatewayBlock(gateway)}
 
 ### Promptness, with both dates
@@ -298,6 +301,7 @@ ${RULES}
 - Formal UK legal drafting, in markdown, with clear headings and numbered paragraphs.
 - Name the order challenged, with its date, wherever the document refers to it.
 - Every factual statement carries a {{DOC}} reference. Every proposition of law carries a stored extract and its paragraph, or a [NO EXTRACT: ...] marker.
+- Leave every gap marked: where a fact, a date or a document is missing, write the marker and never fill it by invention.
 - Include a statement of truth where the document type requires one.
 - End with: Draft for review. Check every authority against the official judgment and every document reference against the original before filing. Not legal advice.
 

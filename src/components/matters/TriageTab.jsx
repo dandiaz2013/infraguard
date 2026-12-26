@@ -231,6 +231,11 @@ export default function TriageTab({ matter, onSaved }) {
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
+            {breakdown?.band_note && (
+              <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-900">
+                {breakdown.band_note}
+              </p>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>

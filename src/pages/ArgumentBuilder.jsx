@@ -39,7 +39,9 @@ import { toRecordDoc, PARTY_TO_FILED_BY } from '@/lib/caseFile';
 import { classifyDocument } from '@/lib/documentType';
 import { dateFromDocument } from '@/lib/documentDate';
 import { promptnessFor } from '@/lib/promptness';
-import { buildGateway, gatewayProspects } from '@/lib/gateway';
+import { gatewayProspects } from '@/lib/gateway';
+import { buildRouteIssues } from '@/lib/appeal';
+import { MATTER_ROUTES, normaliseRoute } from '@/lib/matterRoute';
 import { buildCaseBrief } from '@/lib/caseBrief';
 import { SAFETY_FOOTER } from '@/lib/safety';
 
@@ -83,6 +85,7 @@ export default function ArgumentBuilder() {
   const [assessment, setAssessment] = useState(null);
   const [isAssessing, setIsAssessing] = useState(false);
   const [pendingProposals, setPendingProposals] = useState([]);
+  const [factProblems, setFactProblems] = useState([]);
   const [tab, setTab] = useState('record');
 
   const queryClient = useQueryClient();
@@ -214,9 +217,10 @@ export default function ArgumentBuilder() {
     () => promptnessFor({ record, orderId: procedural.order_document_id || '', extracts: extracted }),
     [record, procedural.order_document_id, extracted]
   );
+  const route = normaliseRoute(currentMatter?.matter_route);
   const gateway = useMemo(
-    () => buildGateway({ record, extracts: extracted, promptness }),
-    [record, extracted, promptness]
+    () => buildRouteIssues({ route, record, extracts: extracted, promptness }),
+    [route, record, extracted, promptness]
   );
   const { data: approachRows = [] } = useQuery({
     queryKey: ['issueApproaches', selectedMatter],
@@ -586,6 +590,7 @@ export default function ArgumentBuilder() {
     }
   };
 
+  // The fact check returns problems only: the argument is never rewritten.
   const handleCorrectFacts = async () => {
     if (!generatedArgument) {
       alert('Generate an argument first');
@@ -597,12 +602,20 @@ export default function ArgumentBuilder() {
         argument: generatedArgument.full_argument_markdown,
         factPattern
       });
-      setGeneratedArgument({ full_argument_markdown: response.data.argument });
+      if (response.data?.error) throw new Error(response.data.error);
+      setFactProblems(response.data?.problems || []);
     } catch (error) {
-      alert('Failed to correct facts');
+      alert(`Fact check failed: ${error.message}`);
     } finally {
       setIsCorrectingFacts(false);
     }
+  };
+
+  const changeRoute = async (value) => {
+    if (!selectedMatter) return;
+    await base44.entities.Matter.update(selectedMatter, { matter_route: value });
+    queryClient.invalidateQueries({ queryKey: ['matter', selectedMatter] });
+    queryClient.invalidateQueries({ queryKey: ['matters'] });
   };
 
   const checklistProspects = computeProspects({
@@ -954,7 +967,7 @@ export default function ArgumentBuilder() {
               <Scale className="h-6 w-6 text-slate-700" />
               Argument Builder
             </h1>
-            <p className="text-sm text-slate-600">One screen, seven gateway issues, everything taken from the record.</p>
+            <p className="text-sm text-slate-600">One screen, the issues for this route, everything taken from the record.</p>
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <div>
@@ -973,6 +986,21 @@ export default function ArgumentBuilder() {
                   {matters.map((matter) => (
                     <SelectItem key={matter.id} value={matter.id}>
                       {matter.matter_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-[11px]">Route</Label>
+              <Select value={route} onValueChange={changeRoute} disabled={!selectedMatter}>
+                <SelectTrigger className="h-8 w-44 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {MATTER_ROUTES.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {value}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1197,6 +1225,25 @@ export default function ArgumentBuilder() {
                     )}
                   </CardContent>
                 </Card>
+
+                {factProblems.length > 0 && (
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base">Problems found (the argument is not rewritten)</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <ul className="space-y-2">
+                        {factProblems.map((problem, index) => (
+                          <li key={index} className="text-xs text-slate-700">
+                            <p className="font-medium text-slate-900">{problem.problem}</p>
+                            {problem.where && <p>Where: {problem.where}</p>}
+                            {problem.fix && <p>Fix: {problem.fix}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    </CardContent>
+                  </Card>
+                )}
 
                 <AICoach
                   factPattern={factPattern}

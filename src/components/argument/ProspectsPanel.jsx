@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Loader2, Gauge, TrendingUp, TriangleAlert } from 'lucide-react';
 import { SAFETY_FOOTER } from '@/lib/safety';
+import { howToRaise } from '@/lib/issueRating';
 
 const RATING_STYLE = {
   Weak: 'bg-red-100 text-red-900 border-red-300',
@@ -36,6 +37,11 @@ function AssessmentList({ title, items, render }) {
 // Prospects come from the seven gateway issues: the weakest issue sets the ceiling.
 export default function ProspectsPanel({ rating, explanation, issues = [], savedRating, history, assessment, isAssessing, onAssess, canAssess }) {
   const moved = savedRating && savedRating !== rating;
+
+  // Each weak issue: what is missing, what fixes it, and the rating it could reach.
+  const weakRows = issues
+    .filter((issue) => issue.rating === 'Weak')
+    .map((issue) => ({ issue, ...howToRaise(issue) }));
 
   return (
     <Card className="shadow-md">
@@ -81,6 +87,24 @@ export default function ProspectsPanel({ rating, explanation, issues = [], saved
             </p>
           ))}
         </div>
+
+        {weakRows.length > 0 && (
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <h4 className="text-sm font-semibold text-slate-900">How to raise this</h4>
+            <ul className="mt-1 space-y-2">
+              {weakRows.map((row) => (
+                <li key={row.issue.id} className="text-xs text-slate-700">
+                  <p className="font-medium text-slate-900">
+                    {row.issue.number}. {row.issue.title} — now Weak, could reach {row.could_reach}
+                  </p>
+                  <p>Missing: {row.missing.join('; ')}.</p>
+                  <p>Fixes it: {row.fix.join(' ')}</p>
+                  {row.note && <p className="text-slate-500">{row.note}</p>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3">
           <p className="flex items-start gap-2 text-xs text-amber-900">

@@ -48,12 +48,16 @@ export default function JudgmentAnalyzer() {
 
         // An uploaded judgment belongs in the case file, which is the record.
         if (selectedMatter) {
-          await base44.entities.CaseFileDocument.create({
+          // The date is read from the judgment itself and is never assumed to be today.
+          const detected = detectDocumentDate(text, 'Judgments');
+          const saved = await base44.entities.CaseFileDocument.create({
             matter_id: selectedMatter,
             file_name: file.name,
             category: 'Judgments',
             party: 'Court',
-            document_date: new Date().toISOString().slice(0, 10),
+            detected_date: detected.date || undefined,
+            document_date: detected.date || undefined,
+            date_confirmed: false,
             record_status: 'Filed or served',
             file_uri: extractResponse.data?.file_uri || '',
             text: text.slice(0, 120000),
@@ -61,7 +65,12 @@ export default function JudgmentAnalyzer() {
             truncated: text.length > 120000,
             source: 'Judgment Analyzer upload'
           });
-          setSavedNote('Saved to the Case File Library.');
+          setDateToConfirm({ id: saved.id, date: detected.date || '' });
+          setSavedNote(
+            detected.date
+              ? `Saved to the Case File Library. Date read from the judgment: ${formatDate(detected.date)} — confirm it below.`
+              : 'Saved to the Case File Library. No date could be read from the judgment — enter it below.'
+          );
         } else {
           setSavedNote('Choose a matter to save this judgment to the Case File Library.');
         }
@@ -70,6 +79,17 @@ export default function JudgmentAnalyzer() {
       console.error('File processing error:', error);
       alert('Failed to process file. Please paste text directly.');
     }
+  };
+
+  // Nothing uses the date until the user confirms it.
+  const handleConfirmDate = async () => {
+    if (!dateToConfirm?.id || !dateToConfirm.date) return;
+    await base44.entities.CaseFileDocument.update(dateToConfirm.id, {
+      confirmed_date: dateToConfirm.date,
+      date_confirmed: true
+    });
+    setDateToConfirm(null);
+    setSavedNote('Date confirmed and saved to the Case File Library.');
   };
 
   const handleAnalyze = async () => {
@@ -139,6 +159,24 @@ export default function JudgmentAnalyzer() {
                   />
                 </div>
                 {savedNote && <p className="mt-1 text-xs text-slate-500">{savedNote}</p>}
+                {dateToConfirm && (
+                  <div className="mt-2 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
+                    <p className="text-xs text-amber-900">
+                      Confirm the date of this judgment. Nothing uses it until you do.
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="date"
+                        value={dateToConfirm.date}
+                        onChange={(event) => setDateToConfirm({ ...dateToConfirm, date: event.target.value })}
+                        className="h-8 w-40"
+                      />
+                      <Button size="sm" onClick={handleConfirmDate} disabled={!dateToConfirm.date}>
+                        Confirm date
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="text-center text-sm text-slate-500">OR</div>

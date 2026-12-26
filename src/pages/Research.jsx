@@ -319,6 +319,17 @@ export default function Research() {
                               {authority.validity_status || 'Active'}
                             </Badge>
                             <Badge variant="outline" className="border-blue-300 text-blue-700">UK</Badge>
+                            {authority.official_check && (
+                              <Badge
+                                className={
+                                  authority.official_check === 'Found on official source'
+                                    ? 'bg-green-100 text-green-800 border-green-300'
+                                    : 'bg-red-100 text-red-800 border-red-300'
+                                }
+                              >
+                                {authority.official_check}
+                              </Badge>
+                            )}
                           </div>
                           <h3 className="text-lg font-semibold text-slate-900 mb-1">
                             {authority.title}
@@ -386,6 +397,56 @@ export default function Research() {
                 ))}
               </div>
             </div>
+
+            {/* Authorities against us */}
+            {researchResults.authorities_against?.length > 0 && (
+              <div>
+                <h2 className="text-2xl font-semibold text-slate-900 mb-4">
+                  Authorities against us ({researchResults.authorities_against.length})
+                </h2>
+                <div className="space-y-3">
+                  {researchResults.authorities_against.map((authority, index) => (
+                    <Card key={index} className="shadow-sm border-l-4 border-l-red-700">
+                      <CardContent className="p-4 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge className="bg-slate-900 text-white">{authority.type}</Badge>
+                          {authority.year && <Badge variant="outline">{authority.year}</Badge>}
+                          {authority.official_check && (
+                            <Badge
+                              className={
+                                authority.official_check === 'Found on official source'
+                                  ? 'bg-green-100 text-green-800 border-green-300'
+                                  : 'bg-red-100 text-red-800 border-red-300'
+                              }
+                            >
+                              {authority.official_check}
+                            </Badge>
+                          )}
+                        </div>
+                        <h3 className="text-base font-semibold text-slate-900">{authority.title}</h3>
+                        <p className="text-xs text-slate-600 font-mono">{authority.citation}</p>
+                        {authority.legal_principle && (
+                          <p className="text-sm text-slate-700">{authority.legal_principle}</p>
+                        )}
+                        {authority.relevance && (
+                          <p className="text-xs text-slate-600">Why it hurts: {authority.relevance}</p>
+                        )}
+                        {authority.url && (
+                          <a
+                            href={authority.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-blue-700 underline"
+                          >
+                            Official link
+                          </a>
+                        )}
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
