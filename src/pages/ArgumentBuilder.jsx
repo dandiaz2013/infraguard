@@ -19,6 +19,7 @@ import CaseMaterialPanel from '@/components/argument/CaseMaterialPanel';
 import CaseBrief from '@/components/argument/CaseBrief';
 import FieldStatesPanel from '@/components/argument/FieldStatesPanel';
 import FactExpansionsCard from '@/components/argument/FactExpansionsCard';
+import FactProblemsCard from '@/components/argument/FactProblemsCard';
 import SectionDraftPanel from '@/components/draft/SectionDraftPanel';
 import { buildFieldGroups, userStatementLines } from '@/lib/fieldStates';
 import GatewayPanel from '@/components/argument/GatewayPanel';
@@ -89,6 +90,7 @@ export default function ArgumentBuilder() {
   const [isAssessing, setIsAssessing] = useState(false);
   const [pendingProposals, setPendingProposals] = useState([]);
   const [factProblems, setFactProblems] = useState([]);
+  const [factCheck, setFactCheck] = useState({ ran: false, found: 0 });
   const [tab, setTab] = useState('record');
 
   const queryClient = useQueryClient();
@@ -640,6 +642,8 @@ export default function ArgumentBuilder() {
 
       setGeneratedArgument({ full_argument_markdown: response.data.argument });
       setDraftChanges(compareNewDraft(response.data.argument));
+      setFactProblems([]);
+      setFactCheck({ ran: false, found: 0 });
       setTab('draft');
     } catch (error) {
       alert(`Argument generation failed: ${error.message}`);
@@ -658,16 +662,33 @@ export default function ArgumentBuilder() {
     try {
       const response = await base44.functions.invoke('legalArgumentFactCheck', {
         argument: generatedArgument.full_argument_markdown,
-        factPattern
+        factPattern,
+        documents: matterFiles.map((file) => ({
+          name: file.file_name,
+          category: file.category || '',
+          text: file.text || ''
+        })),
+        extracts: extracted.map((extract) => ({
+          case_name: mainAuthority?.name || '',
+          citation: mainAuthority?.neutral_citation || '',
+          paragraph_ref: extract.paragraph_ref || '',
+          text: extract.extract_text || '',
+          status: extract.status || ''
+        }))
       });
       if (response.data?.error) throw new Error(response.data.error);
-      setFactProblems(response.data?.problems || []);
+      const found = response.data?.problems || [];
+      setFactProblems(found);
+      setFactCheck({ ran: true, found: found.length });
     } catch (error) {
       alert(`Fact check failed: ${error.message}`);
     } finally {
       setIsCorrectingFacts(false);
     }
   };
+
+  const dismissFactProblem = (index) =>
+    setFactProblems((prev) => prev.filter((_, position) => position !== index));
 
   const changeRoute = async (value) => {
     if (!selectedMatter) return;
@@ -1311,24 +1332,12 @@ export default function ArgumentBuilder() {
                   </CardContent>
                 </Card>
 
-                {factProblems.length > 0 && (
-                  <Card>
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-base">Problems found (the argument is not rewritten)</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <ul className="space-y-2">
-                        {factProblems.map((problem, index) => (
-                          <li key={index} className="text-xs text-slate-700">
-                            <p className="font-medium text-slate-900">{problem.problem}</p>
-                            {problem.where && <p>Where: {problem.where}</p>}
-                            {problem.fix && <p>Fix: {problem.fix}</p>}
-                          </li>
-                        ))}
-                      </ul>
-                    </CardContent>
-                  </Card>
-                )}
+                <FactProblemsCard
+                  problems={factProblems}
+                  ran={factCheck.ran}
+                  found={factCheck.found}
+                  onDismiss={dismissFactProblem}
+                />
 
                 <AICoach
                   factPattern={factPattern}
