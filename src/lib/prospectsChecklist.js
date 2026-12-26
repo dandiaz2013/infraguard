@@ -436,6 +436,16 @@ export function computeProspects({
     )
   );
 
+  // Promptness, known or knowable, finality and the route are gateway tips only:
+  // an appeal is rated on the seven appeal issues instead.
+  if (isAppealRoute(route)) {
+    const kept = checklist.filter(
+      (item) => !['promptness', 'knowable', 'finality', 'route'].includes(item.id)
+    );
+    checklist.length = 0;
+    checklist.push(...kept);
+  }
+
   // Rating: base level from the checks, then the caps.
   const score =
     checklist.reduce((total, item) => total + (item.result === 'Yes' ? 1 : item.result === 'Partly' ? 0.5 : 0), 0) /

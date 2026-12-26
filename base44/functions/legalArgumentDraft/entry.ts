@@ -93,6 +93,44 @@ function buildGatewayIssues(issues: Record<string, any>[], promptnessNote: strin
   }`;
 }
 
+// An appeal is argued ground by ground, and only on the grounds the user has entered.
+function buildAppealGrounds(appeal: Record<string, any>, route: string) {
+  const grounds = Array.isArray(appeal?.grounds) ? appeal.grounds : [];
+  const header = [
+    `APPEAL: ${route}`,
+    `Decision appealed: ${appeal?.decision_date ? `dated ${appeal.decision_date}` : 'date not entered'}`,
+    `Permission: ${appeal?.permission || 'not yet sought'}`,
+    appeal?.important_point ? `Important point of principle or practice: ${appeal.important_point}` : '',
+    `New evidence: ${
+      appeal?.new_evidence === 'Yes'
+        ? `relied on - ${appeal.new_evidence_reason || 'no reason recorded'}`
+        : 'none relied on'
+    }`,
+    `Order sought: ${appeal?.order_sought || 'not written'}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const blocks = grounds.map((ground: Record<string, any>, index: number) => {
+    const extract = ground.extract;
+    return [
+      `GROUND ${index + 1} - ${ground.type || 'type not chosen'}`,
+      `  Passage attacked: ${ground.passage_document || 'document not recorded'}${ground.passage_ref ? `, ${ground.passage_ref}` : ''}`,
+      ground.passage_quote ? `  The words attacked: "${ground.passage_quote}"` : '  The words attacked: not recorded',
+      `  What the judge got wrong: ${ground.error || 'not recorded'}`,
+      `  Why the result would have been different: ${ground.outcome || 'not recorded'}`,
+      extract
+        ? `  Stored extract: ${extract.case_name || ''} ${extract.citation || ''}, paragraph ${extract.paragraph_ref || 'not recorded'}: "${extract.text || ''}"`
+        : '  Stored extract: none',
+      `  Reviewed by a lawyer: ${ground.lawyer_reviewed ? 'yes' : 'no'}`,
+    ].join('\n');
+  });
+
+  return `\n\n## THE GROUNDS OF APPEAL - argue these, ground by ground, in this order, and no others\n${header}\n\n${
+    blocks.join('\n\n') || 'NO GROUND HAS BEEN ENTERED.'
+  }`;
+}
+
 function buildDocuments(documents: Record<string, unknown>[]) {
   if (documents.length === 0) return '';
   return `\n\n## Uploaded Documents\n${documents
@@ -135,6 +173,9 @@ Deno.serve(async (req) => {
     const legalTests = Array.isArray(body.legal_tests) ? body.legal_tests.slice(0, 4) : [];
     const registerItems = Array.isArray(body.register_items) ? body.register_items.slice(0, 40) : [];
     const gatewayIssues = Array.isArray(body.gateway) ? body.gateway.slice(0, 7) : [];
+    const route = typeof body.route === 'string' ? body.route.trim() : '';
+    const appeal = body.appeal && typeof body.appeal === 'object' ? body.appeal : null;
+    const appealMode = Boolean(appeal) && /appeal/i.test(route);
     const promptnessNote = typeof body.promptness_note === 'string' ? body.promptness_note.slice(0, 1200) : '';
     const expansions = buildExpansions(body.expansions);
     const issueContext = issueTitle ? `\n\nLegal Issue: ${issueTitle}` : '';
@@ -155,7 +196,9 @@ YOU MUST:
 ## Core Fact Pattern (Auto-Populated from Matter)
 ${factPattern}
 
-${expansions ? `## Fact Pattern Expansion (User-Provided Detail)\n${expansions.trim()}` : ''}${issueContext}${buildAuthorities(authorities)}${buildMainAuthorityBlock(mainAuthorities)}${buildDocuments(documents)}${buildAnswers(questionAnswers)}${buildOurPoints(ourPoints)}${buildClauses(contractClauses)}${buildMisstatements(misstatements)}${buildUserStatements(userStatements)}${buildLegalTests(legalTests)}${buildRegister(registerItems)}${buildGatewayIssues(gatewayIssues, promptnessNote)}
+${expansions ? `## Fact Pattern Expansion (User-Provided Detail)\n${expansions.trim()}` : ''}${issueContext}${buildAuthorities(authorities)}${buildMainAuthorityBlock(mainAuthorities)}${buildDocuments(documents)}${buildAnswers(questionAnswers)}${buildOurPoints(ourPoints)}${buildClauses(contractClauses)}${buildMisstatements(misstatements)}${buildUserStatements(userStatements)}${buildLegalTests(legalTests)}${buildRegister(registerItems)}${
+      appealMode ? buildAppealGrounds(appeal, route) : buildGatewayIssues(gatewayIssues, promptnessNote)
+    }
 
 ## Instructions to AI
 ${MAIN_AUTHORITY_RULES}
@@ -187,8 +230,14 @@ When generating arguments:
 - Ignore emotional language unless legally relevant
 - Structure arguments clearly with headings and sub-points
 - Where appropriate, flag factual gaps or evidential weaknesses
-- Answer each of THE SEVEN GATEWAY ISSUES under its own heading, in order, using only the record quotations given for our answer and their answer
-- Never state a fixed period for promptness. Promptness is judged on all the circumstances, using the dates and the stored extract given
+- ${
+        appealMode
+          ? `Argue the appeal ground by ground, in the order entered, each under its own heading, and never add a ground the user has not entered
+- Do not use the seven gateway issues of an application to set aside or vary. The grounds entered above are the argument
+- For each ground give the passage attacked, what the judge got wrong, and why the result would have been different, using only the material above`
+          : `Answer each of THE SEVEN GATEWAY ISSUES under its own heading, in order, using only the record quotations given for our answer and their answer
+- Never state a fixed period for promptness. Promptness is judged on all the circumstances, using the dates and the stored extract given`
+      }
 - Keep each quotation to one line and give the document and paragraph for the rest
 
 ## Output Requirements
@@ -205,10 +254,17 @@ Generate a professional, court-ready legal argument with:
    - Key material facts
    - Timeline if relevant
 
-4. **THE SEVEN GATEWAY ISSUES**
+4. ${
+      appealMode
+        ? `**THE GROUNDS OF APPEAL**
+   - One numbered section for each ground entered, in that order, and no other ground
+   - Under each: the passage attacked, what the judge got wrong, why the result would have been different, and the conclusion
+   - Proper UK citation format`
+        : `**THE SEVEN GATEWAY ISSUES**
    - One numbered section each, in this order: route and jurisdiction; the gateway relied on; materiality and what the decision turned on; known or knowable; promptness and explanation; finality and earlier appeals and refusals; relief sought
    - Under each: our answer from the record, their answer from the record, the gap, and the conclusion
-   - Proper UK citation format
+   - Proper UK citation format`
+    }
 
 5. **COUNTER-ARGUMENTS & REBUTTAL**
    - Anticipate opposing arguments

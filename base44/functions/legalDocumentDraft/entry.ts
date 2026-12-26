@@ -97,15 +97,24 @@ function gatewayBlock(gateway: Record<string, any>[]): string {
   if (!gateway.length) return 'NONE SUPPLIED.';
   return gateway
     .map((issue) => {
+      const basis = Array.isArray(issue.basis) ? issue.basis.filter(Boolean) : [];
+      const answerLines = basis.length
+        ? [
+            `What the rating rests on: ${basis.join('; ')}`,
+            `The gap: ${issue.gap || 'not recorded'}`,
+          ]
+        : [
+            issue.our_answer?.quote
+              ? `Our answer: “${issue.our_answer.quote}” (${issue.our_answer.document_name || ''}, ${issue.our_answer.ref || ''})`
+              : 'Our answer: nothing in the record answers this.',
+            issue.their_answer?.quote
+              ? `Their answer: “${issue.their_answer.quote}” (${issue.their_answer.document_name || ''}, ${issue.their_answer.ref || ''})`
+              : 'Their answer: nothing in the record answers this for them.',
+          ];
       const lines = [
         `#### Issue ${issue.number}. ${issue.title}`,
         `The question: ${issue.ask || 'not recorded'}`,
-        issue.our_answer?.quote
-          ? `Our answer: “${issue.our_answer.quote}” (${issue.our_answer.document_name || ''}, ${issue.our_answer.ref || ''})`
-          : 'Our answer: nothing in the record answers this.',
-        issue.their_answer?.quote
-          ? `Their answer: “${issue.their_answer.quote}” (${issue.their_answer.document_name || ''}, ${issue.their_answer.ref || ''})`
-          : 'Their answer: nothing in the record answers this for them.',
+        ...answerLines,
         `Approach chosen by the lawyer: ${issue.approach || 'not yet chosen - work from the record paragraphs'}`,
         `The lawyer's explanation to the court: ${issue.explanation || 'none supplied'}`,
         `Indicative rating: ${issue.rating || 'not rated'}${issue.status ? ` (${issue.status})` : ''}`,
@@ -195,6 +204,12 @@ const RULES = `RULES — follow every one:
 9. Do not ask the court to maintain a decision that the order challenged set aside.
 10. Numbered paragraphs. No commentary about these rules and no summary at the end.`;
 
+const APPEAL_RULES = `RULES FOR AN APPEAL — follow every one:
+1. Deal with the appeal ground by ground, in the order the lawyer entered them, and only those grounds. Never add a ground, a passage or an error the lawyer has not entered.
+2. Do not use the seven gateway issues of an application to set aside or vary. The issues rated for this route are the appeal issues given above.
+3. Each ground: its type, the passage attacked quoted from the source paragraphs with its {{DOC}} reference, what the judge got wrong, and why the result would have been different.
+4. Never say a case is still good law or that it has not been overruled. Where the draft touches the status of an authority, write "Check whether it has been overruled or appealed."`;
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
@@ -228,6 +243,8 @@ Deno.serve(async (req) => {
     const statements = list(body.user_statements, 60);
     const supplementary = text(body.supplementary_statement, 30000);
     const promptness = body.promptness && typeof body.promptness === 'object' ? body.promptness : null;
+    const route = text(body.route, 60);
+    const appealMode = /appeal/i.test(route);
 
     const savedArgument = body.argument && typeof body.argument === 'object' ? body.argument : null;
     const argumentContext = savedArgument
@@ -277,9 +294,7 @@ ${paragraphBlock(paragraphs, labels)}
 ## THE ARGUMENT WORK — this document is built from it
 ### The issues rated for this route
 ${gatewayBlock(gateway)}
-
-### Promptness, with both dates
-${promptnessBlock(promptness)}
+${appealMode ? '' : `\n### Promptness, with both dates\n${promptnessBlock(promptness)}`}
 
 ### Confirmed legal test elements
 ${testsBlock(tests)}
@@ -298,7 +313,7 @@ ${recordContext}${sourceContext}
 ${MAIN_AUTHORITY_RULES}
 
 ${RULES}
-
+${appealMode ? `\n${APPEAL_RULES}\n` : ''}
 ## REQUIREMENTS
 - Formal UK legal drafting, in markdown, with clear headings and numbered paragraphs.
 - Name the order challenged, with its date, wherever the document refers to it.

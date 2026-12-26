@@ -1,24 +1,40 @@
 // The Case Brief: the issue in two lines, our case in five, the gateway lights,
 // the next actions and what is missing. All from the record.
 import { clip } from '@/lib/recordIndex';
+import { formatDate } from '@/lib/documentDate';
+import { isAppealRoute, resolveRoute } from '@/lib/matterRoute';
 
 export function buildCaseBrief({ matter, gateway = [], promptness = null, missingDocs = [], dismissed = [], ourPoints = [] }) {
   const order = promptness?.order || null;
   const relief = gateway.find((issue) => issue.id === 'relief');
   const route = gateway.find((issue) => issue.id === 'route');
+  const matterRoute = resolveRoute(matter);
+  const appeal = matter?.appeal || {};
 
   const issue = clip(
-    [
-      `${matter?.matter_type || 'Application'} in ${matter?.court || 'the court of record'}: application to vary, revoke or reopen ${
-        order ? `the order dated ${order.date_text}` : 'the order challenged'
-      }.`,
-      relief?.ours
-        ? `Relief sought is stated at ${relief.ours.document_name}, ${relief.ours.ref}.`
-        : 'The relief sought is not yet in the record.',
-      route?.ours ? '' : 'The rule relied on is not yet in the record.'
-    ]
-      .filter(Boolean)
-      .join(' '),
+    isAppealRoute(matterRoute)
+      ? [
+          `${matter?.matter_type || 'Appeal'} in ${matter?.court || 'the court below'}: ${matterRoute} against the decision${
+            appeal.decision_date ? ` dated ${formatDate(appeal.decision_date)}` : ' below'
+          }.`,
+          `Permission to appeal: ${appeal.permission || 'not yet sought'}.`,
+          appeal.order_sought
+            ? 'The order sought is written in the appeal details.'
+            : 'The order sought is not yet written.'
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : [
+          `${matter?.matter_type || 'Application'} in ${matter?.court || 'the court of record'}: application to vary, revoke or reopen ${
+            order ? `the order dated ${order.date_text}` : 'the order challenged'
+          }.`,
+          relief?.ours
+            ? `Relief sought is stated at ${relief.ours.document_name}, ${relief.ours.ref}.`
+            : 'The relief sought is not yet in the record.',
+          route?.ours ? '' : 'The rule relied on is not yet in the record.'
+        ]
+          .filter(Boolean)
+          .join(' '),
     300
   );
 

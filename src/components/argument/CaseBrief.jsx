@@ -13,6 +13,7 @@ const LIGHT = {
 
 export default function CaseBrief({ brief, gateway, onOpenTab }) {
   const counts = gateway.reduce((acc, issue) => ({ ...acc, [issue.rating]: (acc[issue.rating] || 0) + 1 }), {});
+  const appealIssues = gateway.length > 0 && gateway.every((issue) => issue.kind === 'appeal');
 
   return (
     <Card className="shadow-md border-l-4 border-l-slate-900" id="case-brief">
@@ -56,7 +57,9 @@ export default function CaseBrief({ brief, gateway, onOpenTab }) {
         </div>
 
         <div>
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">The seven gateway issues</h4>
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            {appealIssues ? 'The seven appeal issues' : 'The seven gateway issues'}
+          </h4>
           <div className="mt-2 space-y-1.5">
             {gateway.map((issue) => {
               const light = LIGHT[issue.rating] || LIGHT.Weak;

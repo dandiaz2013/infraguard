@@ -3,12 +3,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Search, Sparkles, BookOpen, Scale, ExternalLink, Plus, Loader2, AlertTriangle, BookMarked } from 'lucide-react';
+import { CheckBadge, StanceBadge, canSave } from '@/components/research/AuthorityCheckBadges';
 
 export default function Research() {
   const [researchQuery, setResearchQuery] = useState('');
@@ -103,6 +103,10 @@ export default function Research() {
   };
 
   const handleSaveAuthority = (authority) => {
+    if (!canSave(authority)) {
+      alert('This authority is labelled NOT FOUND or MISMATCH against its official page, so it cannot be saved.');
+      return;
+    }
     const authorityData = {
       matter_id: selectedMatter || undefined,
       authority_type: authority.type === 'Case Law' ? 'Case Law' : 
@@ -114,14 +118,18 @@ export default function Research() {
       legal_principle: authority.legal_principle,
       relevance: authority.relevance,
       key_quotes: authority.key_quote ? [authority.key_quote] : [],
-      url: authority.url || '',
-      tags: [authority.type, authority.validity_status || 'Active', 'UK']
+      url: authority.official_url || '',
+      tags: [authority.type, authority.stance || 'neutral', 'Unverified']
     };
 
     createAuthorityMutation.mutate(authorityData);
   };
 
   const handleSaveToCaseLaw = (authority) => {
+    if (!canSave(authority)) {
+      alert('This authority is labelled NOT FOUND or MISMATCH against its official page, so it cannot be saved.');
+      return;
+    }
     const year = Number(authority.year);
     createCaseLawMutation.mutate(
       {
@@ -129,15 +137,17 @@ export default function Research() {
         neutral_citation: authority.citation || '',
         court: authority.court || '',
         year: Number.isFinite(year) ? year : undefined,
-        url: authority.url || '',
+        url: authority.official_url || '',
+        official_url: authority.official_url || '',
         summary: authority.relevance || '',
         principles: authority.legal_principle ? [authority.legal_principle] : [],
-        source_note: 'AI-suggested by legal research. Not yet verified.',
+        source_note: `AI-suggested by legal research. ${authority.official_check || 'Could not check'}. Not yet verified.`,
+        check_status: 'Not checked',
         verified: false
       },
       {
         onSuccess: () =>
-          alert('Saved to the Case Law Library as unverified. Check it against a primary source.')
+          alert('Saved to the Case Law Library as unverified. Check the official page before relying on it.')
       }
     );
   };
@@ -309,32 +319,19 @@ export default function Research() {
                             {authority.year && (
                               <Badge variant="outline">{authority.year}</Badge>
                             )}
-                            <Badge className={`
-                              ${authority.validity_status === 'Active' ? 'bg-green-100 text-green-700 border-green-300' : ''}
-                              ${authority.validity_status === 'Overruled' ? 'bg-red-100 text-red-700 border-red-300' : ''}
-                              ${authority.validity_status === 'Distinguished' ? 'bg-yellow-100 text-yellow-700 border-yellow-300' : ''}
-                              ${authority.validity_status === 'Superseded' ? 'bg-orange-100 text-orange-700 border-orange-300' : ''}
-                              border
-                            `}>
-                              {authority.validity_status || 'Active'}
-                            </Badge>
-                            <Badge variant="outline" className="border-blue-300 text-blue-700">UK</Badge>
-                            {authority.official_check && (
-                              <Badge
-                                className={
-                                  authority.official_check === 'Found on official source'
-                                    ? 'bg-green-100 text-green-800 border-green-300'
-                                    : 'bg-red-100 text-red-800 border-red-300'
-                                }
-                              >
-                                {authority.official_check}
-                              </Badge>
-                            )}
+                            <CheckBadge label={authority.official_check} />
+                            <StanceBadge stance={authority.stance} />
                           </div>
                           <h3 className="text-lg font-semibold text-slate-900 mb-1">
                             {authority.title}
                           </h3>
-                          <p className="text-sm text-slate-600 font-mono mb-3">{authority.citation}</p>
+                          <p className="text-sm text-slate-600 font-mono mb-1">{authority.citation}</p>
+                          {authority.official_note && (
+                            <p className="text-xs text-slate-600 mb-1">{authority.official_note}</p>
+                          )}
+                          <p className="text-xs text-amber-800 mb-3">
+                            Check whether it has been overruled or appealed.
+                          </p>
                           {authority.court && (
                             <p className="text-sm text-slate-600 mb-3">
                               <Scale className="h-3 w-3 inline mr-1" />
@@ -346,6 +343,7 @@ export default function Research() {
                           <Button
                             size="sm"
                             variant="outline"
+                            disabled={!canSave(authority)}
                             onClick={() => handleSaveAuthority(authority)}
                           >
                             <Plus className="h-4 w-4 mr-1" />
@@ -354,19 +352,23 @@ export default function Research() {
                           <Button
                             size="sm"
                             variant="outline"
+                            disabled={!canSave(authority)}
                             className="whitespace-normal h-auto py-2 text-xs leading-tight"
                             onClick={() => handleSaveToCaseLaw(authority)}
                           >
                             <BookMarked className="h-4 w-4 mr-1 flex-shrink-0" />
                             Save to Case Law Library
                           </Button>
-                          {authority.url && (
+                          {!canSave(authority) && (
+                            <p className="text-[11px] text-red-800">Cannot be saved: do not use.</p>
+                          )}
+                          {authority.official_url && (
                             <Button
                               size="sm"
                               variant="ghost"
                               asChild
                             >
-                              <a href={authority.url} target="_blank" rel="noopener noreferrer">
+                              <a href={authority.official_url} target="_blank" rel="noopener noreferrer">
                                 <ExternalLink className="h-4 w-4" />
                               </a>
                             </Button>
@@ -411,34 +413,31 @@ export default function Research() {
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge className="bg-slate-900 text-white">{authority.type}</Badge>
                           {authority.year && <Badge variant="outline">{authority.year}</Badge>}
-                          {authority.official_check && (
-                            <Badge
-                              className={
-                                authority.official_check === 'Found on official source'
-                                  ? 'bg-green-100 text-green-800 border-green-300'
-                                  : 'bg-red-100 text-red-800 border-red-300'
-                              }
-                            >
-                              {authority.official_check}
-                            </Badge>
-                          )}
+                          <CheckBadge label={authority.official_check} />
+                          <StanceBadge stance={authority.stance} />
                         </div>
                         <h3 className="text-base font-semibold text-slate-900">{authority.title}</h3>
                         <p className="text-xs text-slate-600 font-mono">{authority.citation}</p>
+                        {authority.official_note && (
+                          <p className="text-[11px] text-slate-600">{authority.official_note}</p>
+                        )}
+                        <p className="text-[11px] text-amber-800">
+                          Check whether it has been overruled or appealed.
+                        </p>
                         {authority.legal_principle && (
                           <p className="text-sm text-slate-700">{authority.legal_principle}</p>
                         )}
                         {authority.relevance && (
                           <p className="text-xs text-slate-600">Why it hurts: {authority.relevance}</p>
                         )}
-                        {authority.url && (
+                        {authority.official_url && (
                           <a
-                            href={authority.url}
+                            href={authority.official_url}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-xs text-blue-700 underline"
                           >
-                            Official link
+                            Official page
                           </a>
                         )}
                       </CardContent>
@@ -460,8 +459,8 @@ export default function Research() {
                 Enter a legal issue or question above to find relevant UK case law, statutes, and other authorities with AI-powered verification.
               </p>
               <div className="text-sm text-slate-500 space-y-1">
-                <p>✓ Automatic authority verification</p>
-                <p>✓ Validity status checking</p>
+                <p>✓ Each case opened at its one official page, with the citation and party names checked</p>
+                <p>✓ Authorities against your position listed separately</p>
                 <p>✓ Jurisdiction-specific (UK) filtering</p>
                 <p>✓ Links to legal issues in your matters</p>
               </div>

@@ -26,7 +26,7 @@ import { applicationDetails, documentLabels, isVariation } from '@/lib/applicati
 import { buildDraftRequest, pickParagraphs, skeletonStructure } from '@/lib/documentPack';
 import { checkRows as buildCheckRows, reviewItems } from '@/lib/draftCheck';
 import { buildRouteIssues } from '@/lib/appeal';
-import { normaliseRoute } from '@/lib/matterRoute';
+import { isAppealRoute, resolveRoute } from '@/lib/matterRoute';
 import { promptnessFor } from '@/lib/promptness';
 import { buildRegister } from '@/lib/register';
 import { buildSupplementaryStatement } from '@/lib/supplementaryStatement';
@@ -200,11 +200,13 @@ export default function DocumentGenerator() {
     [record, order?.id, checkedExtracts]
   );
 
-  const route = React.useMemo(() => normaliseRoute(matter?.matter_route), [matter?.matter_route]);
+  const route = React.useMemo(() => resolveRoute(matter), [matter]);
+  const appealDetails = React.useMemo(() => matter?.appeal || {}, [matter]);
+  const appealRoute = isAppealRoute(route);
 
   const gateway = React.useMemo(
-    () => buildRouteIssues({ route, record, extracts: checkedExtracts, promptness }),
-    [route, record, checkedExtracts, promptness]
+    () => buildRouteIssues({ route, appeal: appealDetails, record, extracts: checkedExtracts, promptness }),
+    [route, appealDetails, record, checkedExtracts, promptness]
   );
 
   const savedByIssue = React.useMemo(
@@ -360,7 +362,8 @@ export default function DocumentGenerator() {
         paragraphs: pack.paragraphs,
         gateway,
         savedByIssue,
-        promptness,
+        promptness: appealRoute ? null : promptness,
+        route,
         tests: confirmedTests,
         extracts: checkedExtracts,
         registerItems: register.items,
