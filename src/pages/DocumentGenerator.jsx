@@ -8,9 +8,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { FileText, Loader2, Download, Eye, FolderOpen } from 'lucide-react';
+import { FileText, Loader2, Download, Eye, FolderOpen, Copy } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { Link } from 'react-router-dom';
+import FormContentChecklist from '@/components/documents/FormContentChecklist';
+import { countGaps, formContentItems, isFormContent } from '@/lib/formContent';
 import ExtractCheckPanel from '@/components/authorities/ExtractCheckPanel';
 import RecordSweepPanel from '@/components/argument/RecordSweepPanel';
 import SourceMaterialPanel from '@/components/documents/SourceMaterialPanel';
@@ -218,6 +220,30 @@ export default function DocumentGenerator() {
       }, {}),
     [issueApproaches]
   );
+
+  // What the chosen form still needs, before anything is generated.
+  const formItems = React.useMemo(
+    () =>
+      formContentItems(documentType, {
+        matter,
+        appeal: appealDetails,
+        details,
+        documents: tickedDocs,
+        extracts: checkedExtracts,
+        briefingNotes
+      }),
+    [documentType, matter, appealDetails, details, tickedDocs, checkedExtracts, briefingNotes]
+  );
+
+  const gaps = React.useMemo(() => countGaps(generatedContent), [generatedContent]);
+
+  const copyDraft = async () => {
+    try {
+      await navigator.clipboard.writeText(generatedContent);
+    } catch (_error) {
+      alert('Select the text in the preview and copy it.');
+    }
+  };
 
   const confirmedTests = React.useMemo(
     () =>
@@ -527,8 +553,11 @@ export default function DocumentGenerator() {
                     <SelectItem value="Witness Statement">Witness Statement</SelectItem>
                     <SelectItem value="Skeleton Argument">Skeleton Argument</SelectItem>
                     <SelectItem value="N244 Application Notice">N244 Application Notice</SelectItem>
+                    <SelectItem value="N244 Application Content">N244 Application Content</SelectItem>
                     <SelectItem value="Draft Order">Draft Order</SelectItem>
                     <SelectItem value="N161 Grounds of Appeal">N161 Grounds of Appeal</SelectItem>
+                    <SelectItem value="Appellant's Notice Content">Appellant's Notice Content</SelectItem>
+                    <SelectItem value="Appeal Skeleton Argument">Appeal Skeleton Argument</SelectItem>
                     <SelectItem value="Appeal Grounds">Appeal Grounds</SelectItem>
                     <SelectItem value="Case Summary">Case Summary</SelectItem>
                     <SelectItem value="Legal Opinion">Legal Opinion</SelectItem>
@@ -556,6 +585,8 @@ export default function DocumentGenerator() {
                   </p>
                 </div>
               )}
+
+              {isFormContent(documentType) && <FormContentChecklist type={documentType} items={formItems} />}
 
               <div>
                 <Label htmlFor="briefing">Briefing Notes *</Label>
@@ -640,6 +671,24 @@ export default function DocumentGenerator() {
               </div>
             </CardHeader>
             <CardContent>
+              {isFormContent(documentType) && showPreview && generatedContent && (
+                <div className="mb-3 rounded border border-slate-300 bg-slate-50 p-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-slate-800">
+                      {gaps.total === 0
+                        ? 'No [FACT NEEDED] or [NO EXTRACT] gaps are left in this text.'
+                        : `${gaps.total} gap${gaps.total === 1 ? '' : 's'} left before you copy: ${gaps.fact} [FACT NEEDED], ${gaps.extract} [NO EXTRACT].`}
+                    </p>
+                    <Button size="sm" variant="outline" onClick={copyDraft}>
+                      <Copy className="h-4 w-4 mr-2" />
+                      Copy text
+                    </Button>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-600">
+                    Content to copy into the official form. The statement of truth is for you to read and sign on the form.
+                  </p>
+                </div>
+              )}
               {!showPreview ? (
                 <div className="text-center py-12 text-slate-500">
                   <FileText className="h-16 w-16 text-slate-300 mx-auto mb-4" />

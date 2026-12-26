@@ -16,7 +16,10 @@
         "Appeal Grounds",
         "N161 Grounds of Appeal",
         "N244 Application Notice",
+        "N244 Application Content",
         "Draft Order",
+        "Appellant's Notice Content",
+        "Appeal Skeleton Argument",
         "Case Summary",
         "Legal Opinion",
         "Other"
@@ -44,7 +47,8 @@
         "Final",
         "Filed"
       ],
-      "default": "Draft"
+      "default": "Draft",
+      "description": "Document status"
     },
     "notes": {
       "type": "string",

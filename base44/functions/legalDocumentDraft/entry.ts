@@ -11,7 +11,10 @@ const DOCUMENT_PROMPTS: Record<string, string> = {
   'Witness Statement': 'Draft a formal Witness Statement complying with CPR Part 32 and Practice Direction 32. Include proper heading, statement of truth, chronological narrative, and exhibits references.',
   'Skeleton Argument': 'Draft a persuasive Skeleton Argument for court submission. Include concise statement of issues, legal propositions with authorities, and structured submissions.',
   'N244 Application Notice': 'Draft the content of an N244 application notice. Part A: the parties, the claim or case number and the court. Part B: the order the applicant asks for, set out as numbered paragraphs. Part C: the grounds, each tied to a record paragraph and to the rule relied on. Include the evidence relied on, whether the application is to be dealt with without a hearing, the time estimate, and the statement of truth. Mark every missing fact [FACT NEEDED: what is missing] and never invent one.',
-  'Draft Order': 'Draft the order the court is asked to make, in the form the court would seal: the heading, the recitals (UPON reading...), then the numbered paragraphs of the order sought, liberty to apply, costs and the date. Mark every missing term [FACT NEEDED: what is missing] and never invent one.',
+  'Draft Order': 'Draft the content of the order the court is asked to make, to be copied into the official form: the court, the claim number, the parties, the judge, the recitals (UPON...), the numbered orders, and costs. Only include orders the user has asked for; never add one of your own. Mark every missing term [FACT NEEDED: what is missing] and never invent one.',
+  'N244 Application Content': 'Draft the content to copy into the N244 application notice, in numbered paragraphs: the order asked for and why; the rule relied on; whether the application is for a hearing or to be dealt with on paper, with a time estimate; who must be served; and the evidence relied on, with the document and paragraph for each point. Mark every missing fact [FACT NEEDED: what is missing] and never invent one.',
+  "Appellant's Notice Content": 'Begin with the line: Use N161, or N164 for a small claims appeal. Check the current form on GOV.UK. Then draft the content to copy into the appellant\'s notice: the decision and its date, permission to appeal, the grounds, the order sought, any extension of time or stay, and the supporting documents. Mark every missing fact [FACT NEEDED: what is missing] and never invent one.',
+  'Appeal Skeleton Argument': 'Draft a skeleton argument for the appeal: the decision under appeal, the permission test, each ground of appeal with the passage attacked, the authorities, and the order sought. Deal with the grounds in the order entered and never add one. Mark every missing fact [FACT NEEDED: what is missing] and never invent one.',
   'N161 Grounds of Appeal': 'Draft the grounds of appeal for an appellant\'s notice (N161). Number each ground, state whether it is that the decision was wrong or that there was a serious procedural irregularity (CPR 52.21(3)), identify the paragraph of the judgment attacked, say why the outcome would have been different, and set out the order sought. Address permission under CPR 52.6, and under CPR 52.7 for a second appeal. Mark every missing fact, date or document [FACT NEEDED: what is missing] and never invent one.',
   'Appeal Grounds': 'Draft comprehensive Grounds of Appeal. Include clear identification of errors, legal basis for appeal, and authorities supporting each ground.',
   'Case Summary': 'Draft a detailed Case Summary covering factual background, legal issues, authorities, and case analysis.',
@@ -210,6 +213,21 @@ const APPEAL_RULES = `RULES FOR AN APPEAL — follow every one:
 3. Each ground: its type, the passage attacked quoted from the source paragraphs with its {{DOC}} reference, what the judge got wrong, and why the result would have been different.
 4. Never say a case is still good law or that it has not been overruled. Where the draft touches the status of an authority, write "Check whether it has been overruled or appealed."`;
 
+// Content that goes into an official form: the wording only, never an imitation of it.
+const FORM_CONTENT_RULES = `RULES FOR CONTENT THAT GOES INTO AN OFFICIAL FORM - follow every one:
+1. This is content to copy into the official form. Do not imitate the form, and never draw or describe a court seal, a signature, a signature line, a box, or the form's own numbered boxes.
+2. Never invent a claim number, a date, a judge, a fact or a case. Where one is needed and is not in the material supplied, write [FACT NEEDED: what is missing].
+3. State law only from a stored, checked extract, quoted with its paragraph. Otherwise write [NO EXTRACT: <case name>, <proposition>].
+4. Leave the statement of truth to the user: do not write one, and never write a signature or a date of signature. Where the form has one, add the single line: Statement of truth: to be read and signed by the user on the form.
+5. Plain numbered paragraphs only, so the user can copy each one across. No invented headings that pretend to be the form's boxes.`;
+
+const FORM_CONTENT_TYPES = [
+  'N244 Application Content',
+  "Appellant's Notice Content",
+  'Draft Order',
+  'Appeal Skeleton Argument'
+];
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
@@ -314,6 +332,7 @@ ${MAIN_AUTHORITY_RULES}
 
 ${RULES}
 ${appealMode ? `\n${APPEAL_RULES}\n` : ''}
+${FORM_CONTENT_TYPES.includes(documentType) ? `\n${FORM_CONTENT_RULES}\n` : ''}
 ## REQUIREMENTS
 - Formal UK legal drafting, in markdown, with clear headings and numbered paragraphs.
 - Name the order challenged, with its date, wherever the document refers to it.
