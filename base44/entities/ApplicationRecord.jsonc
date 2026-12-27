@@ -1,0 +1,111 @@
+{
+  "name": "ApplicationRecord",
+  "type": "object",
+  "properties": {
+    "matter_id": {
+      "type": "string",
+      "description": "Matter the application belongs to"
+    },
+    "title": {
+      "type": "string",
+      "description": "Application title"
+    },
+    "date_made": {
+      "type": "string",
+      "format": "date",
+      "description": "Date the application was made"
+    },
+    "decision_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date of the decision on the application"
+    },
+    "court": {
+      "type": "string",
+      "description": "Court that heard the application"
+    },
+    "judge": {
+      "type": "string",
+      "description": "Judge who heard the application"
+    },
+    "order_sought": {
+      "type": "string",
+      "description": "The order asked for"
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "Current",
+        "Granted",
+        "Refused",
+        "Struck out",
+        "Withdrawn"
+      ],
+      "default": "Current",
+      "description": "Where the application stands"
+    },
+    "totally_without_merit": {
+      "type": "boolean",
+      "default": false,
+      "description": "True where the court found the application totally without merit"
+    },
+    "reasons_given": {
+      "type": "string",
+      "description": "The reasons the court gave"
+    }
+  },
+  "required": [
+    "matter_id",
+    "title"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

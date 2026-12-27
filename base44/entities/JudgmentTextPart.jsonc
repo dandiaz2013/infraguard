@@ -1,0 +1,82 @@
+{
+  "name": "JudgmentTextPart",
+  "type": "object",
+  "properties": {
+    "matter_id": {
+      "type": "string",
+      "description": "Matter the judgment belongs to"
+    },
+    "document_id": {
+      "type": "string",
+      "description": "Case File Library judgment this part belongs to"
+    },
+    "part_index": {
+      "type": "number",
+      "description": "Position of this part, starting at 0"
+    },
+    "text": {
+      "type": "string",
+      "description": "One part of the judgment text, split at a paragraph boundary so nothing is cut off"
+    },
+    "char_count": {
+      "type": "number",
+      "description": "Characters in this part"
+    }
+  },
+  "required": [
+    "matter_id",
+    "document_id",
+    "part_index",
+    "text"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

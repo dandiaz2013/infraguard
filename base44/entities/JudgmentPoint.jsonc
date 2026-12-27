@@ -1,0 +1,221 @@
+{
+  "name": "JudgmentPoint",
+  "type": "object",
+  "properties": {
+    "matter_id": {
+      "type": "string",
+      "description": "Matter the point belongs to"
+    },
+    "document_id": {
+      "type": "string",
+      "description": "Case File Library judgment the point comes from"
+    },
+    "title": {
+      "type": "string",
+      "description": "One line stating the point"
+    },
+    "point_type": {
+      "type": "string",
+      "description": "Error of law, error of fact, procedural irregularity, not dealt with, contradiction or other"
+    },
+    "paragraph_ref": {
+      "type": "string",
+      "description": "Paragraph number worked out in code from the quote, never supplied by the AI"
+    },
+    "exact_quote": {
+      "type": "string",
+      "description": "Wording copied word for word from the judgment; empty for a manual point with no quote"
+    },
+    "what_is_wrong": {
+      "type": "string",
+      "description": "What is wrong with the passage"
+    },
+    "why_it_matters": {
+      "type": "string",
+      "description": "Why it matters to the case"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "AI",
+        "Manual"
+      ],
+      "default": "Manual",
+      "description": "Whether the point was found by the AI or added by the user"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "Open",
+        "Kept",
+        "Dismissed"
+      ],
+      "default": "Open",
+      "description": "Points are never deleted, only kept or dismissed"
+    },
+    "dismiss_reason": {
+      "type": "string",
+      "description": "Why the point was dismissed"
+    },
+    "run_number": {
+      "type": "number",
+      "description": "Which run of the point finder found it"
+    },
+    "possible_duplicate": {
+      "type": "boolean",
+      "default": false,
+      "description": "True when the point comes from a paragraph that already has a point"
+    },
+    "what_is_different": {
+      "type": "string",
+      "description": "What is different now, where the point was already decided in an earlier application"
+    },
+    "suggested_support": {
+      "type": "object",
+      "description": "A passage from the judgment that supports a manual point with no quote",
+      "properties": {
+        "quote": {
+          "type": "string"
+        },
+        "paragraph_ref": {
+          "type": "string"
+        }
+      }
+    },
+    "application_links": {
+      "type": "array",
+      "description": "How this point was raised in each application",
+      "items": {
+        "type": "object",
+        "properties": {
+          "application_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Not raised",
+              "Raised and decided",
+              "Raised but not dealt with",
+              "Raised - waiting for a decision"
+            ]
+          },
+          "paragraph": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "authorities": {
+      "type": "array",
+      "description": "Cases on this point, each checked in code against its official page",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "citation": {
+            "type": "string"
+          },
+          "paragraph_ref": {
+            "type": "string"
+          },
+          "principle": {
+            "type": "string"
+          },
+          "fit": {
+            "type": "string"
+          },
+          "part_of_decision": {
+            "type": "string"
+          },
+          "stance": {
+            "type": "string",
+            "enum": [
+              "supports",
+              "against",
+              "neutral"
+            ]
+          },
+          "court_level": {
+            "type": "string"
+          },
+          "check_status": {
+            "type": "string"
+          },
+          "official_url": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "lead": {
+            "type": "boolean"
+          },
+          "validity_note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "matter_id",
+    "document_id",
+    "title"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}
