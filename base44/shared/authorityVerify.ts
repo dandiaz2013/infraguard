@@ -59,8 +59,10 @@ export function courtLevel(citation: string): { level: string; rank: number; per
   const code = match[2].replace(/\s+/g, ' ').toUpperCase();
 
   if (code === 'UKSC' || code === 'UKHL') return { level: 'Supreme Court', rank: 1, persuasive: false };
-  if (code === 'EWCA') return { level: 'Court of Appeal', rank: 2, persuasive: false };
-  if (code === 'EWHC') return { level: 'High Court', rank: 3, persuasive: false };
+  // "EWCA Civ" and "EWCA Crim" are still the Court of Appeal, and "EWHC (Comm)" is still the
+  // High Court: the division is not a different court.
+  if (code === 'EWCA' || code.startsWith('EWCA ')) return { level: 'Court of Appeal', rank: 2, persuasive: false };
+  if (code === 'EWHC' || code.startsWith('EWHC ')) return { level: 'High Court', rank: 3, persuasive: false };
   if (code === 'UKUT' || code === 'EAT') return { level: 'Upper Tribunal / EAT', rank: 4, persuasive: false };
   if (code === 'UKFTT' || code === 'UKFT' || code === 'UT' || code === 'FTT') {
     return { level: 'First-tier tribunal', rank: 5, persuasive: false };

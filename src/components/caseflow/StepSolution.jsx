@@ -413,7 +413,7 @@ export default function StepSolution({
                 corrections={corrections}
                 onAddCorrection={onAddCorrection}
                 onRedo={(key) => setConfirm({ open: true, section: key })}
-                busy={busy}
+                busy={busy || blocked}
               />
             ))}
           </div>

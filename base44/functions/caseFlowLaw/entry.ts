@@ -38,6 +38,28 @@ const SCHEMA = {
   },
 };
 
+const NAMED_SCHEMA = {
+  type: 'object',
+  properties: {
+    cases: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          citation: { type: 'string' },
+          paragraph_ref: { type: 'string' },
+          principle: { type: 'string' },
+          overturned: { type: 'boolean' },
+          later_case: { type: 'string' },
+          later_citation: { type: 'string' },
+          note: { type: 'string' },
+        },
+      },
+    },
+  },
+};
+
 function clean(value: unknown, max = 4000): string {
   return String(value ?? '').slice(0, max).trim();
 }
@@ -69,6 +91,80 @@ export default async function (req: Request): Promise<Response> {
     const ourSide = clean(body.our_side, 60);
     const court = clean(body.court, 120);
     const goal = clean(body.goal, 120);
+
+    // A case the user named. Precedents is searched in the app first; this is the official
+    // site search behind it, and the later appeal is looked for at the same time.
+    const namedInput = Array.isArray(body.named_cases) ? body.named_cases.slice(0, 3) : [];
+    if (namedInput.length) {
+      const list = namedInput
+        .map((row: Record<string, any>, index: number) =>
+          `${index + 1}. ${clean(typeof row === 'string' ? row : row?.name, 300)}${
+            typeof row === 'object' && row?.citation ? ` (${clean(row.citation, 120)})` : ''
+          }`
+        )
+        .join('\n');
+
+      const prompt = `You are identifying cases in a matter in England and Wales.
+
+Find each case below. Give its name exactly and its neutral citation exactly. Then say whether it has been appealed and, if it has, what the later decision was.
+
+Rules:
+- Give cases that exist. Never invent a name or a citation. If you cannot identify a case, leave its citation empty.
+- Do not give links.
+- Do not say whether the case is still good law. Only say whether a later decision overturned, upheld or varied it.
+- Set overturned to true only where a later decision overturned or reversed it, and then give that later decision.
+
+CASES:
+${list}`;
+
+      const result = await base44.asServiceRole.integrations.Core.InvokeLLM({
+        prompt,
+        add_context_from_internet: true,
+        model: 'gemini_3_flash',
+        response_json_schema: NAMED_SCHEMA,
+      });
+
+      const rows = (Array.isArray(result?.cases) ? result.cases : []).slice(0, 3);
+      const toVerify: Record<string, any>[] = [];
+      rows.forEach((row: Record<string, any>) => {
+        if (clean(row?.citation, 120)) {
+          toVerify.push({ name: clean(row.name, 300), citation: clean(row.citation, 120) });
+        }
+        if (clean(row?.later_citation, 120)) {
+          toVerify.push({ name: clean(row.later_case, 300), citation: clean(row.later_citation, 120) });
+        }
+      });
+
+      const verified = await verifyAll(toVerify.slice(0, 6));
+      const byCitation = new Map(verified.map((item) => [clean(item.citation, 120).toLowerCase(), item]));
+
+      const named = rows.map((row: Record<string, any>) => {
+        const main = byCitation.get(clean(row?.citation, 120).toLowerCase());
+        const later = byCitation.get(clean(row?.later_citation, 120).toLowerCase());
+        return {
+          name: main?.name || clean(row?.name, 300),
+          citation: clean(row?.citation, 120),
+          check_status: main?.check_status || COULD_NOT,
+          official_url: main?.official_url || '',
+          court_level: main?.court_level || 'Court level not confirmed',
+          paragraph_ref: clean(row?.paragraph_ref, 60),
+          principle: clean(row?.principle, 1200),
+          overturned: Boolean(row?.overturned),
+          later_case: clean(row?.later_case, 300),
+          later_citation: clean(row?.later_citation, 120),
+          later_check_status: later?.check_status || (clean(row?.later_citation, 120) ? COULD_NOT : ''),
+          later_official_url: later?.official_url || '',
+          note: clean(row?.note, 600),
+        };
+      });
+
+      return Response.json({
+        named,
+        checked: verified.length,
+        found: verified.filter((item) => item.check_status === 'Found on official source').length,
+      });
+    }
+
     const points = (Array.isArray(body.points) ? body.points : [])
       .map((point: Record<string, any>) => ({
         id: clean(point?.id, 80),
