@@ -8,6 +8,8 @@ import FlowHeader from '@/components/caseflow/FlowHeader';
 import FlowNav from '@/components/caseflow/FlowNav';
 import UrgentBanner from '@/components/caseflow/UrgentBanner';
 import StepQuestions from '@/components/caseflow/StepQuestions';
+import StepOrders from '@/components/caseflow/StepOrders';
+import StepDates from '@/components/caseflow/StepDates';
 import StepDocuments from '@/components/caseflow/StepDocuments';
 import StepPoints from '@/components/caseflow/StepPoints';
 import StepHistory from '@/components/caseflow/StepHistory';
@@ -20,13 +22,16 @@ import {
   deadlineInfo,
   flattenAuthorities,
   hasRestraintOrder,
+  isExtendedRestraint,
   needList,
+  ownAuthorities,
   stepState,
 } from '@/lib/caseflow';
+import { targetOrder } from '@/lib/caseOrders';
 import { buildCaseFlowReport, downloadCaseFlowWord } from '@/lib/caseFlowSummary';
 
 // "Run my case": ten steps from the matter record to a plan, saving after every tap.
-// The AI only runs from the three labelled buttons inside steps 7, 9 and 10.
+// The AI only runs from the labelled buttons inside steps 7, 9 and 10.
 
 export default function CaseFlow() {
   const params = new URLSearchParams(window.location.search);
@@ -67,7 +72,19 @@ export default function CaseFlow() {
     enabled: Boolean(matterId),
   });
 
-  const { flow, loading, error, setAnswer, setStep, setStepStatus, pushAi, invalidate } = useCaseFlow({
+  const { data: orders = [], refetch: refetchOrders } = useQuery({
+    queryKey: ['caseOrders', matterId],
+    queryFn: async () => {
+      const page = await base44.entities.CaseOrder.filter(
+        { matter_id: matterId },
+        { sort: 'order_date', limit: 100 }
+      );
+      return page.items || [];
+    },
+    enabled: Boolean(matterId),
+  });
+
+  const { flow, loading, error, setAnswer, setStep, setStepStatus, pushAi, invalidate, update } = useCaseFlow({
     matterId,
     matter,
     documents,
@@ -78,11 +95,22 @@ export default function CaseFlow() {
   const current = Math.min(Math.max(Number(flow?.current_step) || 1, 1), STEP_COUNT);
   const step = stepById(STEPS[current - 1].id);
 
-  const deadline = useMemo(() => deadlineInfo(answers, matter), [answers, matter]);
-  const authorities = useMemo(() => flattenAuthorities(points, answers), [points, answers]);
+  const targetOrderRecord = useMemo(() => targetOrder(orders), [orders]);
+  const corrections = flow?.corrections || [];
+  const ownFacts = flow?.own_facts || [];
+  const ownCases = flow?.own_cases || [];
+
+  const deadline = useMemo(
+    () => deadlineInfo(answers, matter, targetOrderRecord),
+    [answers, matter, targetOrderRecord]
+  );
+  const authorities = useMemo(
+    () => [...flattenAuthorities(points, answers), ...ownAuthorities(ownCases, answers)],
+    [points, answers, ownCases]
+  );
   const rating = useMemo(
-    () => caseRating({ answers, points, authorities, deadline }),
-    [answers, points, authorities, deadline]
+    () => caseRating({ answers, points, authorities, deadline, targetOrderRecord }),
+    [answers, points, authorities, deadline, targetOrderRecord]
   );
   const need = useMemo(() => needList(answers), [answers]);
   const states = useMemo(
@@ -116,14 +144,60 @@ export default function CaseFlow() {
   };
 
   const download = async () => {
-    const report = buildCaseFlowReport({ matter, flow, points, authorities, rating, deadline, documents });
+    const report = buildCaseFlowReport({
+      matter,
+      flow,
+      points,
+      authorities,
+      rating,
+      deadline,
+      documents,
+      targetOrderRecord,
+      orders,
+    });
     await downloadCaseFlowWord(report);
   };
 
   const runAgain = async () => {
     await setStep(1);
-    setNote('Back to step 1. Your answers and the earlier AI results are kept.');
+    setNote('Back to step 1. Your answers, what you wrote and the earlier AI results are kept.');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const addCorrection = async (correction) => {
+    await update({
+      corrections: [
+        ...corrections,
+        { ...correction, id: crypto.randomUUID(), created_at: new Date().toISOString() },
+      ],
+    });
+    await invalidate('solution');
+  };
+
+  const addOwnFact = async (fact) => {
+    await update({ own_facts: [...ownFacts, fact] });
+    await invalidate('points');
+  };
+
+  const addOwnCase = async (record) => {
+    await update({ own_cases: [...ownCases, record] });
+    await invalidate('law');
+  };
+
+  const updateOrder = async (patch) => {
+    if (!targetOrderRecord) return;
+    await base44.entities.CaseOrder.update(targetOrderRecord.id, patch);
+    await refetchOrders();
+    await invalidate('dates');
+    await invalidate('events');
+  };
+
+  const restoreVersion = async (version) => {
+    await pushAi('solution', {
+      at: new Date().toISOString(),
+      data: version.data,
+      restored_from: version.version,
+    });
   };
 
   if (!matterId) {
@@ -168,7 +242,51 @@ export default function CaseFlow() {
     );
   }
 
+  const restraintText = () => {
+    const path = valueOf(answers, 'restrictions.path');
+    if (path === 'Appeal the restraint order') {
+      return 'Permission may be needed to appeal the restraint order itself.';
+    }
+    if (path === 'Make a new claim or application') {
+      return 'Permission may be needed before a new claim or application.';
+    }
+    if (path === 'Both') {
+      return 'Permission may be needed. Appealing the restraint order and making a new claim are two separate applications with different permission rules.';
+    }
+    return `Permission may be needed before any draft claim or application. ${valueOf(answers, 'restrictions.cro')} is in place.`;
+  };
+
   const renderStep = () => {
+    if (step.id === 'events') {
+      return (
+        <StepOrders
+          answers={answers}
+          onAnswer={setAnswer}
+          matter={matter}
+          documents={documents}
+          orders={orders}
+          onReloadOrders={refetchOrders}
+          invalidate={invalidate}
+          onJump={jump}
+        />
+      );
+    }
+
+    if (step.id === 'dates') {
+      return (
+        <StepDates
+          step={step}
+          answers={answers}
+          onAnswer={setAnswer}
+          deadline={deadline}
+          targetOrder={targetOrderRecord}
+          matter={matter}
+          onUpdateOrder={updateOrder}
+          onJump={jump}
+        />
+      );
+    }
+
     if (step.custom) {
       if (step.id === 'documents') {
         return (
@@ -195,6 +313,8 @@ export default function CaseFlow() {
             onReloadPoints={refetchPoints}
             pushAi={pushAi}
             invalidate={invalidate}
+            ownFacts={ownFacts}
+            onAddOwnFact={addOwnFact}
           />
         );
       }
@@ -212,6 +332,8 @@ export default function CaseFlow() {
             pushAi={pushAi}
             invalidate={invalidate}
             onReloadPoints={refetchPoints}
+            ownCases={ownCases}
+            onAddOwnCase={addOwnCase}
           />
         );
       }
@@ -221,9 +343,17 @@ export default function CaseFlow() {
           flow={flow}
           answers={answers}
           points={points}
+          documents={documents}
+          corrections={corrections}
+          ownCases={ownCases}
+          orders={orders}
+          targetOrder={targetOrderRecord}
           deadline={deadline}
           rating={rating}
           pushAi={pushAi}
+          onAddCorrection={addCorrection}
+          onRestoreVersion={restoreVersion}
+          onJump={jump}
           onRunAgain={runAgain}
           onDownload={download}
         />
@@ -244,18 +374,14 @@ export default function CaseFlow() {
           onJump={jump}
         />
 
-        <UrgentBanner
-          deadline={deadline}
-          showAction={step.id === 'dates'}
-          onUrgentAction={() => jump(10)}
-        />
+        <UrgentBanner deadline={deadline} showAction={step.id === 'dates'} onUrgentAction={() => jump(10)} />
 
         {hasRestraintOrder(answers) ? (
           <div className="mb-4 flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              Permission may be needed before any draft claim or application. {valueOf(answers, 'restrictions.cro')} is in
-              place.
+              {restraintText()}
+              {isExtendedRestraint(answers) ? ' The two routes are kept separate in the solution.' : ''}
             </span>
           </div>
         ) : null}

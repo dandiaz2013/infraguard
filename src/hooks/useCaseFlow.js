@@ -115,5 +115,13 @@ export default function useCaseFlow({ matterId, matter, documents = [] }) {
     [persist]
   );
 
-  return { flow, loading, error, reload: load, setAnswer, setStep, setStepStatus, pushAi, invalidate };
+  // Anything that is not a question answer: corrections, own facts, own cases.
+  const update = useCallback(
+    async (patch) => {
+      await persist(patch);
+    },
+    [persist]
+  );
+
+  return { flow, loading, error, reload: load, setAnswer, setStep, setStepStatus, pushAi, invalidate, update };
 }

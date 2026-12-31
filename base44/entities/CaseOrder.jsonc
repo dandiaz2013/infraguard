@@ -1,0 +1,142 @@
+{
+  "name": "CaseOrder",
+  "type": "object",
+  "properties": {
+    "matter_id": {
+      "type": "string",
+      "description": "Matter the order or judgment belongs to"
+    },
+    "document_id": {
+      "type": "string",
+      "description": "Case File Library document this order was read from, if any"
+    },
+    "file_name": {
+      "type": "string",
+      "description": "Document the order came from"
+    },
+    "judge": {
+      "type": "string",
+      "description": "Judge who made the order"
+    },
+    "order_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date of this order or judgment, kept separate from the judgment date question"
+    },
+    "court": {
+      "type": "string",
+      "description": "Court that made the order"
+    },
+    "result": {
+      "type": "string",
+      "description": "What the order or judgment did"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "Target",
+        "Background",
+        "Under appeal",
+        "Already decided",
+        "Not set"
+      ],
+      "default": "Not set",
+      "description": "Target is the order being challenged now. Background orders are history only. Never set automatically"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "Document",
+        "Added by me"
+      ],
+      "default": "Document",
+      "description": "Where the order came from"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Anything the user adds about this order"
+    },
+    "appeal_filed_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date an appeal against this order was filed, where one is pending"
+    },
+    "appeal_number": {
+      "type": "string",
+      "description": "Appeal number, where an appeal is pending"
+    },
+    "permission_status": {
+      "type": "string",
+      "enum": [
+        "Not yet sought",
+        "Granted by the lower court",
+        "Granted by the appeal court",
+        "Refused at a hearing by the appeal court",
+        "Refused on paper by the appeal court"
+      ],
+      "description": "Where permission to appeal stands"
+    },
+    "overturned": {
+      "type": "boolean",
+      "default": false,
+      "description": "True where a later decision has overturned or reversed this order"
+    },
+    "later_case": {
+      "type": "string",
+      "description": "The later decision that overturned or replaced this one"
+    }
+  },
+  "required": [
+    "matter_id"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

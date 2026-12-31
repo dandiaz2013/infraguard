@@ -34,6 +34,11 @@ export function isNewDispute(answers) {
   return valueOf(answers, 'events.what') === 'A new dispute (nothing filed yet)';
 }
 
+export function isExtendedRestraintAnswer(answers) {
+  const value = valueOf(answers, 'restrictions.cro');
+  return value === 'Extended civil restraint order' || value === 'General civil restraint order';
+}
+
 export const STEPS = [
   {
     id: 'matter',
@@ -83,8 +88,9 @@ export const STEPS = [
   {
     id: 'events',
     number: 2,
-    title: 'What happened',
-    intro: 'The most recent thing that happened decides the route we take.',
+    title: 'Which order',
+    intro: 'Every order and judgment on the matter is listed. You choose the one being challenged now. Nothing is chosen for you.',
+    custom: true,
     questions: [
       {
         id: 'events.what',
@@ -112,11 +118,11 @@ export const STEPS = [
     id: 'dates',
     number: 3,
     title: 'Urgent dates',
-    intro: 'Dates are read from the order or judgment itself. Tap Change if a date is wrong.',
+    intro: 'The deadline runs from the Target Order. The judgment date is a separate field and is kept apart from it.',
     questions: [
       {
-        id: 'dates.order',
-        label: 'What date is on the order or judgment?',
+        id: 'dates.judgment',
+        label: 'What date is on the judgment?',
         type: 'date',
         applies: hasDecision,
       },
@@ -176,6 +182,14 @@ export const STEPS = [
           'Extended civil restraint order',
           'General civil restraint order',
         ],
+      },
+      {
+        id: 'restrictions.path',
+        label: 'What do you want to do about the restraint order?',
+        hint: 'Appealing the restraint order and asking permission for a new claim are different applications, with different permission rules.',
+        type: 'choice',
+        options: ['Appeal the restraint order', 'Make a new claim or application', 'Both'],
+        applies: (answers) => isExtendedRestraintAnswer(answers),
       },
       {
         id: 'restrictions.twm',

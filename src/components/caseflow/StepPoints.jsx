@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, Sparkles, AlertTriangle } from 'lucide-react';
 import FlowPointRow from '@/components/caseflow/FlowPointRow';
 import AddFlowPoint from '@/components/caseflow/AddFlowPoint';
+import OwnFactList from '@/components/caseflow/OwnFactList';
 import { latestResult } from '@/lib/caseflow';
 import { valueOf } from '@/lib/caseflowSteps';
 
@@ -24,7 +25,18 @@ function pickDocuments(documents) {
     .slice(0, 6);
 }
 
-export default function StepPoints({ matterId, documents, points, answers, flow, onReloadPoints, pushAi, invalidate }) {
+export default function StepPoints({
+  matterId,
+  documents,
+  points,
+  answers,
+  flow,
+  onReloadPoints,
+  pushAi,
+  invalidate,
+  ownFacts = [],
+  onAddOwnFact,
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const read = latestResult(flow?.ai_results, 'read');
@@ -156,6 +168,8 @@ export default function StepPoints({ matterId, documents, points, answers, flow,
       ))}
 
       <AddFlowPoint matterId={matterId} documents={documents} onSaved={onReloadPoints} />
+
+      <OwnFactList ownFacts={ownFacts} onAdd={onAddOwnFact} />
     </div>
   );
 }

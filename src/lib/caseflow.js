@@ -85,9 +85,10 @@ export function mergePrefill(answers = {}, prefilled = {}) {
 // Deadlines
 // ---------------------------------------------------------------------------
 
-export function deadlineInfo(answers, matter) {
+export function deadlineInfo(answers, matter, targetOrderRecord = null) {
   const written = valueOf(answers, 'dates.deadline') || valueOf(answers, 'dates.known_deadline');
-  const decision = valueOf(answers, 'dates.order');
+  // The deadline runs from the Target Order, never from whichever order happens to be first.
+  const decision = targetOrderRecord?.order_date || '';
   const appeal =
     isAppealGoal(answers) ||
     matter?.matter_route === 'First appeal' ||
@@ -206,10 +207,15 @@ export function latestResult(aiResults, key) {
 // Rating: qualitative only, never a percentage
 // ---------------------------------------------------------------------------
 
-export function caseRating({ answers, points = [], authorities = [], deadline }) {
+export function caseRating({ answers, points = [], authorities = [], deadline, targetOrderRecord = null }) {
   const reasons = [];
   const gaps = [];
   let hard = false;
+
+  if (!targetOrderRecord) {
+    hard = true;
+    reasons.push({ kind: 'blocker', text: 'No target order has been chosen, so nothing is rated yet.' });
+  }
 
   if (!valueOf(answers, 'wanted.goal')) {
     hard = true;
@@ -233,7 +239,26 @@ export function caseRating({ answers, points = [], authorities = [], deadline })
   }
 
   if (hasRestraintOrder(answers)) {
-    gaps.push(`${valueOf(answers, 'restrictions.cro')} is in place, so permission may be needed before filing.`);
+    const restraintPath = valueOf(answers, 'restrictions.path');
+    if (restraintPath === 'Appeal the restraint order') {
+      gaps.push(
+        `${valueOf(answers, 'restrictions.cro')} is in place. Appealing the restraint order is a different application from asking permission for a new claim.`
+      );
+    } else if (restraintPath === 'Both') {
+      gaps.push(
+        `${valueOf(answers, 'restrictions.cro')} is in place. Appealing it and asking permission for a new claim are two separate applications with different permission rules.`
+      );
+    } else {
+      gaps.push(`${valueOf(answers, 'restrictions.cro')} is in place, so permission may be needed before filing.`);
+    }
+  }
+
+  if (targetOrderRecord?.status === 'Under appeal' && !targetOrderRecord?.appeal_filed_date) {
+    gaps.push('An appeal against the target order is pending. Record the date filed, the appeal number and the permission status.');
+  }
+
+  if (targetOrderRecord?.status === 'Already decided') {
+    gaps.push('The target order is marked as already decided. Say what is different now.');
   }
 
   const kept = points.filter((point) => point.status === 'Kept');
@@ -309,5 +334,59 @@ export function flattenAuthorities(points = [], answers = {}) {
       rows.push({ ...authority, point_id: point.id, point_title: point.title, use: decision || '' });
     });
   });
+  return rows;
+}
+
+// Cases the user named, with the decision they made about each.
+export function ownAuthorities(ownCases = [], answers = {}) {
+  return ownCases.map((record) => ({
+    ...record,
+    stance: 'supports',
+    use: valueOf(answers, `law.own.${record.citation || record.id}`) || '',
+  }));
+}
+
+export function isExtendedRestraint(answers) {
+  const value = valueOf(answers, 'restrictions.cro');
+  return value === 'Extended civil restraint order' || value === 'General civil restraint order';
+}
+
+// ---------------------------------------------------------------------------
+// What changed between two solution versions
+// ---------------------------------------------------------------------------
+
+const SOLUTION_FIELDS = [
+  ['route', 'Best route'],
+  ['route_reason', 'Why that route'],
+  ['legal_test', 'Legal test'],
+  ['evidence_gaps', 'Evidence gaps'],
+  ['their_best_points', 'Their best points'],
+  ['our_answers', 'Our answers'],
+  ['next_actions', 'Next actions'],
+  ['documents_to_draft', 'Documents to draft'],
+];
+
+function asText(value) {
+  return Array.isArray(value) ? value.join(' | ') : String(value || '');
+}
+
+export function diffSolution(previous, next) {
+  if (!previous || !next) return [];
+  const rows = [];
+  SOLUTION_FIELDS.forEach(([key, label]) => {
+    const before = asText(previous[key]);
+    const after = asText(next[key]);
+    if (before !== after) rows.push({ label, before: before || 'Nothing', after: after || 'Nothing' });
+  });
+
+  const beforePoints = (previous.point_answers || [])
+    .map((point) => `${point.point_title}: ${point.verdict}`)
+    .join(' | ');
+  const afterPoints = (next.point_answers || [])
+    .map((point) => `${point.point_title}: ${point.verdict}`)
+    .join(' | ');
+  if (beforePoints !== afterPoints) {
+    rows.push({ label: 'My points answered', before: beforePoints || 'Nothing', after: afterPoints || 'Nothing' });
+  }
   return rows;
 }

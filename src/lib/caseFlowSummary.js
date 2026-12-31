@@ -16,7 +16,17 @@ function fileSafe(name) {
   );
 }
 
-export function buildCaseFlowReport({ matter, flow, points, authorities, rating, deadline, documents }) {
+export function buildCaseFlowReport({
+  matter,
+  flow,
+  points,
+  authorities,
+  rating,
+  deadline,
+  documents,
+  targetOrderRecord = null,
+  orders = [],
+}) {
   const blocks = [];
   const push = (type, text) => {
     if (text) blocks.push({ type, text: String(text) });
@@ -26,6 +36,30 @@ export function buildCaseFlowReport({ matter, flow, points, authorities, rating,
   push('title', `Run my case: ${matter?.matter_name || 'matter'}`);
   if (matter?.client_name) push('small', `Client: ${matter.client_name}${matter.matter_reference ? ` · ${matter.matter_reference}` : ''}`);
   push('small', SAFETY);
+
+  push('h1', 'Target order');
+  if (targetOrderRecord) {
+    push('p', [targetOrderRecord.judge, formatDate(targetOrderRecord.order_date), targetOrderRecord.court].filter(Boolean).join(', '));
+    if (targetOrderRecord.result) push('p', targetOrderRecord.result);
+    if (targetOrderRecord.appeal_number || targetOrderRecord.permission_status) {
+      push(
+        'p',
+        `Appeal pending: ${[targetOrderRecord.appeal_number, targetOrderRecord.permission_status].filter(Boolean).join(' · ')}`
+      );
+    }
+  } else {
+    push('p', 'No target order has been chosen. Nothing is assumed.');
+  }
+  const background = orders.filter((order) => order.status !== 'Target');
+  if (background.length) {
+    push('h2', 'Background orders (history only)');
+    background.forEach((order) =>
+      push(
+        'p',
+        `${[order.judge, formatDate(order.order_date), order.status].filter(Boolean).join(', ')}${order.result ? `: ${order.result}` : ''}`
+      )
+    );
+  }
 
   push('h1', 'Rating');
   push('h2', rating.rating);
@@ -97,6 +131,36 @@ export function buildCaseFlowReport({ matter, flow, points, authorities, rating,
     (solution.data?.our_answers || []).forEach((line) => push('p', `Our answer: ${line}`));
     (solution.data?.next_actions || []).forEach((line, index) => push('p', `Next action ${index + 1}: ${line}`));
     (solution.data?.documents_to_draft || []).forEach((line) => push('p', `Document to draft: ${line}`));
+
+    push('h2', 'My points, answered');
+    if (!(solution.data?.point_answers || []).length) push('p', 'No point was answered.');
+    (solution.data?.point_answers || []).forEach((answer) => {
+      push('p', `${answer.point_title}: ${answer.verdict}`);
+      if (answer.why) push('p', answer.why);
+      if (answer.authority) push('small', `Authority: ${answer.authority}`);
+      if (answer.evidence_needed) push('small', `Evidence needed: ${answer.evidence_needed}`);
+    });
+    if (solution.data?.checks?.failures?.length) {
+      push('h2', 'Checks still open');
+      solution.data.checks.failures.forEach((line) => push('p', line));
+    }
+  }
+
+  const corrections = flow?.corrections || [];
+  if (corrections.length) {
+    push('h1', 'What I wrote');
+    corrections.forEach((correction) =>
+      push(
+        'p',
+        `${correction.kind}${correction.target_text ? ` (“${correction.target_text}”)` : ''}: ${correction.text || 'marked as correct'}`
+      )
+    );
+  }
+
+  const ownFacts = flow?.own_facts || [];
+  if (ownFacts.length) {
+    push('h1', 'Facts written by me');
+    ownFacts.forEach((fact) => push('p', fact.text));
   }
 
   push('h1', 'Documents');

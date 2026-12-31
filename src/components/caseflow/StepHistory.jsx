@@ -70,6 +70,19 @@ export default function StepHistory({ points, answers, onAnswer }) {
           </div>
         );
       })}
+
+      <QuestionCard
+        question={{
+          id: 'history.notes',
+          label: 'Anything else about what happened last time?',
+          type: 'text',
+          multiline: true,
+          optional: true,
+          placeholder: 'In your own words',
+        }}
+        entry={answers['history.notes']}
+        onChange={(entry) => onAnswer('history.notes', entry)}
+      />
     </div>
   );
 }

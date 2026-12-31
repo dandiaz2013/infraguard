@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Scale, Search } from 'lucide-react';
 import FlowAuthorityRow from '@/components/caseflow/FlowAuthorityRow';
+import OwnCases from '@/components/caseflow/OwnCases';
 import { latestResult } from '@/lib/caseflow';
 import { sortAuthorities } from '@/lib/judgmentAuthority';
 import { valueOf } from '@/lib/caseflowSteps';
@@ -24,7 +25,18 @@ function mergeAuthorities(point, incoming) {
   return merged;
 }
 
-export default function StepLaw({ matter, answers, points, onAnswer, flow, pushAi, invalidate, onReloadPoints }) {
+export default function StepLaw({
+  matter,
+  answers,
+  points,
+  onAnswer,
+  flow,
+  pushAi,
+  invalidate,
+  onReloadPoints,
+  ownCases = [],
+  onAddOwnCase,
+}) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const lawResult = latestResult(flow?.ai_results, 'law');
@@ -75,8 +87,17 @@ export default function StepLaw({ matter, answers, points, onAnswer, flow, pushA
 
   if (!kept.length) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
-        Keep at least one point in step 7 and come back. The law is found for the points you keep.
+      <div className="space-y-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+          Keep at least one point in step 7 and come back. The law is found for the points you keep.
+        </div>
+        <OwnCases
+          ownCases={ownCases}
+          answers={answers}
+          onAnswer={onAnswer}
+          onAdd={onAddOwnCase}
+          ourSide={valueOf(answers, 'matter.side')}
+        />
       </div>
     );
   }
@@ -182,6 +203,14 @@ export default function StepLaw({ matter, answers, points, onAnswer, flow, pushA
           </div>
         );
       })}
+
+      <OwnCases
+        ownCases={ownCases}
+        answers={answers}
+        onAnswer={onAnswer}
+        onAdd={onAddOwnCase}
+        ourSide={valueOf(answers, 'matter.side')}
+      />
     </div>
   );
 }

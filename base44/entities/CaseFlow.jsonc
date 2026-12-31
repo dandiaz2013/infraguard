@@ -19,6 +19,100 @@
       "type": "object",
       "description": "Step id to Not started, In progress, Done or Skipped"
     },
+    "corrections": {
+      "type": "array",
+      "description": "Everything the user wrote about the solution: Correct, Wrong, Edit, Add my point and notes. Never overwritten by the AI",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "target_text": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "resolved_in": {
+            "type": "number",
+            "description": "Version of the solution that answered this correction"
+          }
+        }
+      }
+    },
+    "own_facts": {
+      "type": "array",
+      "description": "Facts typed by the user. Stated by them until a document supports them",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "own_cases": {
+      "type": "array",
+      "description": "Cases the user named, each looked up and checked in code",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "citation": {
+            "type": "string"
+          },
+          "check_status": {
+            "type": "string"
+          },
+          "official_url": {
+            "type": "string"
+          },
+          "court_level": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "overturned": {
+            "type": "boolean"
+          },
+          "later_case": {
+            "type": "string"
+          },
+          "later_citation": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "ai_results": {
       "type": "object",
       "description": "Versions of each AI result (read, law, solution). Old versions are kept and marked stale when an answer changes"
