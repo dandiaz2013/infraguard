@@ -16,6 +16,7 @@ import TriageTab from '@/components/matters/TriageTab';
 import CaseLawTab from '@/components/matters/CaseLawTab';
 import MainAuthorityPanel from '@/components/caselaw/MainAuthorityPanel';
 import GapAnalysisRunner from '@/components/argument/GapAnalysisRunner';
+import RunCaseButton from '@/components/caseflow/RunCaseButton';
 
 export default function MatterDetail() {
   const urlParams = new URLSearchParams(window.location.search);
@@ -107,6 +108,7 @@ export default function MatterDetail() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <RunCaseButton matterId={matter.id} className="h-10 px-4 text-sm" />
               <GapAnalysisRunner matterId={matterId} matterName={matter.matter_name} />
               <Link to={createPageUrl('CaseWorkflow') + '?matter=' + matter.id}>
                 <Button className="bg-slate-900 hover:bg-slate-800">

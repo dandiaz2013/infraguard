@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Plus, Search, Briefcase, Filter, X } from 'lucide-react';
 import { format } from 'date-fns';
+import RunCaseButton from '@/components/caseflow/RunCaseButton';
 
 export default function Matters() {
   const [showNewMatter, setShowNewMatter] = useState(false);
@@ -206,6 +207,8 @@ export default function Matters() {
                           {matter.status}
                         </span>
                       </div>
+
+                      <RunCaseButton matterId={matter.id} className="w-full" />
 
                       <div className="text-xs text-slate-500 pt-2 border-t">
                         Updated {format(new Date(matter.updated_date), 'dd MMM yyyy')}
