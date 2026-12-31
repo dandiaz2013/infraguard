@@ -39,7 +39,6 @@ export default function StepSolution({
   flow,
   answers,
   points,
-  documents,
   deadline,
   rating,
   pushAi,

@@ -221,7 +221,6 @@ export default function CaseFlow() {
           flow={flow}
           answers={answers}
           points={points}
-          documents={documents}
           deadline={deadline}
           rating={rating}
           pushAi={pushAi}

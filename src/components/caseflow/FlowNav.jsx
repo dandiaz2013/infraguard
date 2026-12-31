@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 
 export default function FlowNav({ onBack, onNext, backDisabled, nextLabel = 'Next', saving }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur">
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur lg:left-64">
       <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
         <Button
           variant="outline"
