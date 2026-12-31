@@ -1,6 +1,6 @@
 // What the document being drafted is for: the application, the order challenged,
 // our side and the court. Deterministic only - read from the case file, never guessed.
-import { confirmedDate, detectDocumentDate, formatDate, toIsoDate } from '@/lib/documentDate';
+import { documentDateOf, formatDate, showsSeal, toIsoDate } from '@/lib/documentDate';
 
 export const DECISION_CATEGORIES = ['Orders', 'Judgments'];
 
@@ -80,12 +80,25 @@ function judgeInDocument(text = '') {
 
 const sameJudge = (a, b) => Boolean(a) && Boolean(b) && a.toLowerCase() === b.toLowerCase();
 
+// Two files of the same order and the same judge are versions of one order.
+function versionKey(choice) {
+  const name = String(choice.name || '')
+    .toLowerCase()
+    .replace(/\b(?:corrected|sealed|amended|reissued|final|version)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return `${choice.category}::${judgeSurname(choice.judge) || name}`;
+}
+
 // Orders and judgments in the case file, with the date and judge read from the document.
+// Where there are several versions of one order, the latest corrected or sealed version
+// is the one to use; the rest are background.
 export function decisionDocuments(documents = []) {
-  return (documents || [])
+  const choices = (documents || [])
     .filter((doc) => DECISION_CATEGORIES.includes(doc.category))
     .map((doc) => {
-      const date = confirmedDate(doc) || detectDocumentDate(doc.text || '', doc.category).date || '';
+      const date = documentDateOf(doc);
+      const sealed = showsSeal(doc);
       return {
         id: doc.id,
         name: doc.file_name || doc.name || 'Document',
@@ -93,9 +106,38 @@ export function decisionDocuments(documents = []) {
         judge: judgeInDocument(doc.text),
         date,
         date_text: formatDate(date),
+        sealed,
+        version_note: sealed ? 'Sealed or corrected version' : '',
         ticked: Boolean(doc.ticked),
       };
     });
+
+  const groups = new Map();
+  choices.forEach((choice) => {
+    const key = versionKey(choice);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(choice);
+  });
+
+  groups.forEach((rows) => {
+    if (rows.length < 2) return;
+    const byDate = [...rows].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    const sealedRows = byDate.filter((row) => row.sealed);
+    const preferred = sealedRows[sealedRows.length - 1] || byDate[byDate.length - 1];
+    rows.forEach((row) => {
+      if (row.id === preferred.id) {
+        row.preferred = true;
+        row.version_note = sealedRows.length
+          ? `Latest sealed or corrected version of ${rows.length} versions`
+          : `Latest of ${rows.length} versions`;
+      } else {
+        row.superseded_by = `${preferred.name}${preferred.date_text ? `, ${preferred.date_text}` : ''}`;
+        row.version_note = `Earlier version - use ${preferred.name}${preferred.date_text ? `, ${preferred.date_text}` : ''}`;
+      }
+    });
+  });
+
+  return choices;
 }
 
 export function applicationNotice(documents = []) {
@@ -105,7 +147,7 @@ export function applicationNotice(documents = []) {
 }
 
 // The application, the order challenged and what the document is for.
-export function applicationDetails({ documents = [], orderId = '', summary = '' } = {}) {
+export function applicationDetails({ documents = [], orderId = '', linkedIds = [], summary = '' } = {}) {
   const choices = decisionDocuments(documents);
   const notice = applicationNotice(documents);
   const body = String(notice?.text || '');
@@ -133,6 +175,10 @@ export function applicationDetails({ documents = [], orderId = '', summary = '' 
   const chosen = choices.find((choice) => choice.id === orderId) || null;
   // Only an order is the order challenged. Nothing is defaulted to the first decision.
   const order = chosen || matched.find((choice) => choice.category === 'Orders') || null;
+  // Orders the user links to the main one, for example a restraint order form.
+  const linked = (linkedIds || [])
+    .map((id) => choices.find((choice) => choice.id === id))
+    .filter((choice) => choice && choice.id !== (order?.id || ''));
   const judgment =
     chosen || order ? null : matched.find((choice) => choice.category === 'Judgments') || null;
 
@@ -151,7 +197,7 @@ export function applicationDetails({ documents = [], orderId = '', summary = '' 
       ? {
           id: notice.id,
           name: notice.file_name || 'Application notice',
-          date: confirmedDate(notice) || detectDocumentDate(body, 'Application notices').date || '',
+          date: documentDateOf(notice),
         }
       : null,
     rule,
@@ -162,6 +208,7 @@ export function applicationDetails({ documents = [], orderId = '', summary = '' 
     application,
     choices,
     order,
+    linked,
     // The date and judge this application is about, with only the judgment in the file.
     suggested,
     // Named in the application notice but not matched to an order or judgment in the case file.
@@ -176,9 +223,9 @@ export function isVariation(details = {}) {
 }
 
 // Only the order chosen is the order challenged. Every other order and judgment is background.
-export function documentLabels(documents = [], challengedId = '') {
+export function documentLabels(documents = [], challengedId = '', linkedIds = []) {
   return (documents || []).map((doc) => {
-    const date = confirmedDate(doc) || detectDocumentDate(doc.text || '', doc.category || '').date || '';
+    const date = documentDateOf(doc);
     const base = {
       id: doc.id,
       name: doc.file_name || doc.name || 'Document',
@@ -187,6 +234,7 @@ export function documentLabels(documents = [], challengedId = '') {
       date_text: formatDate(date),
     };
     if (challengedId && doc.id === challengedId) return { ...base, label: 'THE ORDER CHALLENGED' };
+    if ((linkedIds || []).includes(doc.id)) return { ...base, label: 'LINKED ORDER' };
     if (DECISION_CATEGORIES.includes(doc.category)) {
       return { ...base, label: 'Earlier decision, background' };
     }

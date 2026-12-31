@@ -52,7 +52,10 @@ const MIN_QUOTE = 12;
 export const QUOTE_MAX = 400;
 
 const OPENERS = ['“', '"', '„', '«'];
-const CLOSERS = { '“': ['”', '“'], '„': ['“', '”', '"'], '«': ['»'], '"': ['"', '”'] };
+const CLOSERS = { '“': ['”'], '„': ['“', '”', '"'], '«': ['»'], '"': ['"', '”'] };
+
+// A dot inside a rule or a number - "CPR 3.1(7)", "52.12", "r.3.1" - never ends a sentence.
+const RULE_TAIL = /(?:\b(?:CPR|PD|rr?|Rule|rule|Practice\s+Direction|Art|art|ss?|para|paras|no|Nos)\s*)?\d+(?:\.\d+)*(?:\([a-z0-9]+\))*$/i;
 
 const ABBREVIATION = /(?:^|[\s(“"])(?:v|vs|no|nos|para|paras|p|pp|cl|art|s|ss|mr|mrs|ms|dr|j|lj|jj|ltd|co|st|cf|eg|ie|etc)\.$/i;
 
@@ -80,6 +83,11 @@ export function splitSentences(text) {
     if (char !== '.' && char !== '!' && char !== '?') continue;
     if (!/^\s/.test(source.slice(index + 1, index + 2))) continue;
     if (char === '.' && ABBREVIATION.test(source.slice(Math.max(0, index - 14), index + 1))) continue;
+    if (char === '.') {
+      const after = source.slice(index + 1, index + 3);
+      if (/^\s*\d/.test(after)) continue;
+      if (RULE_TAIL.test(source.slice(Math.max(0, index - 28), index))) continue;
+    }
     spans.push({ start, end: index + 1, text: source.slice(start, index + 1) });
     start = index + 1;
   }
@@ -88,33 +96,32 @@ export function splitSentences(text) {
   return spans.filter((span) => span.text.trim());
 }
 
+// A quotation inside a quotation is kept as part of the whole: the outer marks are
+// matched, and the inner marks stay in the wording so the full text is compared.
 export function quotesInSentence(sentence) {
   const value = String(sentence || '');
   const found = [];
-  let openAt = -1;
-  let opener = '';
+  const stack = [];
 
   for (let index = 0; index < value.length; index += 1) {
     const char = value[index];
 
-    if (openAt === -1) {
-      if (OPENERS.includes(char)) {
-        openAt = index;
-        opener = char;
-      }
+    if (stack.length === 0) {
+      if (OPENERS.includes(char)) stack.push({ index, opener: char });
       continue;
     }
 
-    if (index > openAt + 1 && (CLOSERS[opener] || []).includes(char)) {
-      found.push(value.slice(openAt + 1, index).trim());
-      openAt = -1;
-      opener = '';
+    const top = stack[stack.length - 1];
+    const closers = CLOSERS[top.opener] || [];
+
+    if (index > top.index + 1 && closers.includes(char)) {
+      stack.pop();
+      if (stack.length === 0) found.push(value.slice(top.index + 1, index).trim());
       continue;
     }
 
-    if (OPENERS.includes(char) && char !== opener) {
-      openAt = index;
-      opener = char;
+    if (OPENERS.includes(char) && char !== top.opener) {
+      stack.push({ index, opener: char });
     }
   }
 

@@ -2,10 +2,12 @@
 // References are written in the draft as:
 //   {{DOC:<document_id>|para:<number or range>}}
 //   {{DOC:<document_id>|page:<n>|lines:<a-b>}}
+//   {{DOC:<document_id>|preamble}}
 import { normalise, findQuotations } from '@/lib/authorityCheck';
 import { parseTranscript, resolveLineRef, hasPrintedNumbers } from '@/lib/transcript';
 
-const REF_RE = /\{\{DOC:([^|}]+)\|([^}]+)\}\}/g;
+const REF_RE = /\{\{DOC:([^|}]+)(?:\|([^}]+))?\}\}/g;
+const PREAMBLE_CHARS = 900;
 const MARKER_LINE = /^\s*(?:\[(\d{1,3})\]|(\d{1,3})[.)])\s*/;
 const DECIMAL = /^\s*\d{1,3}\.\d/;
 const PAGE_LINE = /^\s*(?:page|p\.?)\s*(\d{1,3})\b/i;
@@ -16,7 +18,12 @@ export function parseDocumentRefs(text) {
   REF_RE.lastIndex = 0;
   let match;
   while ((match = REF_RE.exec(source)) !== null) {
-    found.push({ raw: match[0], document_id: match[1].trim(), spec: match[2].trim(), index: match.index });
+    found.push({
+      raw: match[0],
+      document_id: match[1].trim(),
+      spec: (match[2] || 'preamble').trim(),
+      index: match.index,
+    });
   }
   return found;
 }
@@ -31,6 +38,8 @@ export function stripDocumentRefs(text) {
 
 export function parseSpec(spec) {
   const value = String(spec || '');
+  // The opening words of a document: "preamble" is a reference in its own right.
+  if (/^preamb/i.test(value.trim())) return { kind: 'preamble' };
   const para = value.match(/paras?:?\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?/i);
   if (para) {
     const from = Number(para[1]);
@@ -47,6 +56,7 @@ export function parseSpec(spec) {
 export function formatSpec(spec) {
   if (spec.kind === 'para') return spec.from === spec.to ? `para ${spec.from}` : `paras ${spec.from}-${spec.to}`;
   if (spec.kind === 'page') return spec.lines ? `p.${spec.page}, ll.${spec.lines[0]}-${spec.lines[1]}` : `p.${spec.page}`;
+  if (spec.kind === 'preamble') return 'preamble';
   return 'unreadable reference';
 }
 
@@ -179,6 +189,30 @@ export function resolveDocumentRefs(text, documents = []) {
     }
 
     const label = formatRefLabel(doc.name, spec);
+
+    if (spec.kind === 'preamble') {
+      const opening = String(doc.text || '').replace(/\s+/g, ' ').trim();
+      if (!opening) {
+        return {
+          ...base,
+          document_name: doc.name,
+          label,
+          status: 'missing_paragraph',
+          statusLabel: 'No text extracted from this document',
+          text: '',
+          detail: 'The preamble cannot be read because no text was extracted.',
+        };
+      }
+      return {
+        ...base,
+        document_name: doc.name,
+        label,
+        status: 'found',
+        statusLabel: 'Found',
+        text: opening.slice(0, PREAMBLE_CHARS),
+        detail: '',
+      };
+    }
 
     if (spec.kind === 'para') {
       const numbers = [];

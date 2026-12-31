@@ -38,3 +38,41 @@ export function isAppealRoute(value) {
 export function routeUsesGateway(value) {
   return normaliseRoute(value) === GATEWAY_ROUTE;
 }
+
+const APPEAL_COURT = /\b(?:court\s+of\s+appeal|civil\s+division|criminal\s+division|supreme\s+court)\b/i;
+
+export function looksLikeAppealCourt(court = '') {
+  return APPEAL_COURT.test(String(court || ''));
+}
+
+// Grounds of appeal the user has actually entered, in their own order.
+export function enteredGrounds(grounds = []) {
+  return (grounds || []).filter((ground) =>
+    Boolean(
+      String(ground?.type || '').trim() ||
+        String(ground?.error || '').trim() ||
+        String(ground?.passage_quote || '').trim() ||
+        String(ground?.outcome || '').trim()
+    )
+  );
+}
+
+// The route a document is drafted on. Where the court is the Court of Appeal, or
+// grounds of appeal have been entered, it is an appeal - never "Set aside / vary".
+export function resolveDocumentRoute({ matter = {}, court = '', grounds = [] } = {}) {
+  const saved = savedRoute(matter?.matter_route);
+  if (isAppealRoute(saved)) return saved;
+
+  const appealSaved = savedRoute(matter?.appeal?.route);
+  if (isAppealRoute(appealSaved)) return appealSaved;
+
+  const appealSignal =
+    looksLikeAppealCourt(court) ||
+    enteredGrounds(grounds).length > 0 ||
+    String(matter?.matter_type || '').trim().toLowerCase() === 'appeal' ||
+    String(matter?.our_side || '').trim().toLowerCase() === 'appellant' ||
+    String(matter?.status || '').trim().toLowerCase() === 'appeal pending';
+
+  if (appealSignal) return 'First appeal';
+  return resolveRoute(matter);
+}

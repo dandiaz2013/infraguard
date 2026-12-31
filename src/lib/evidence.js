@@ -10,7 +10,8 @@ const VERB =
 export function sentences(text = '') {
   return String(text)
     .replace(/\s+/g, ' ')
-    .split(/(?<=[.!?;:])\s+(?=[A-Z(“"'])/)
+    // A sentence never ends at the dot in a rule or a number: "CPR 3.1(7)", "52.12".
+    .split(/(?<![0-9])(?<=[.!?;:])\s+(?=[A-Z(“"'])/)
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length > 20);
 }

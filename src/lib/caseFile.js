@@ -1,6 +1,7 @@
 // Case File Library helpers. Deterministic only: no AI, no guessing.
 // The case file is the record. Generated drafts are not.
 import { normalise } from '@/lib/authorityCheck';
+import { documentDateOf, isDecisionDocument, showsSeal, uploadDateOf } from '@/lib/documentDate';
 
 export const CASE_FILE_CATEGORIES = [
   'Judgments',
@@ -25,19 +26,61 @@ export const PARTY_TO_FILED_BY = {
   Court: 'Court',
 };
 
-// Shape the record engine (buildRecord / indexDocument) expects.
+// Grounds of appeal, skeleton arguments and application notices are written by a party.
+// They are never a court document, whatever the file was saved as.
+export const NEVER_COURT = ["Appellant's notice", 'Skeleton arguments', 'Application notices'];
+
+// What the party should read as, before the user confirms it.
+export function suggestedParty(document = {}) {
+  const category = document.category || '';
+  if (NEVER_COURT.includes(category)) {
+    return ['Ours', 'Other side'].includes(document.party) ? document.party : 'Ours';
+  }
+  if (isDecisionDocument(document)) return 'Court';
+  if (document.party === 'Court' && !isDecisionDocument(document)) return '';
+  return ['Ours', 'Other side', 'Court'].includes(document.party) ? document.party : '';
+}
+
+// Why a party cannot be accepted as it stands, or an empty string.
+export function partyProblem(document = {}) {
+  const party = document.party || '';
+  const category = document.category || '';
+  if (NEVER_COURT.includes(category) && party === 'Court') {
+    return 'A grounds of appeal, skeleton argument or application notice is never a court document. Choose Us or Other side.';
+  }
+  if (party === 'Court' && !isDecisionDocument(document)) {
+    return 'Only a sealed order or judgment is shown as what the court says. Choose Us or Other side.';
+  }
+  return '';
+}
+
+// Confirmed by the user, and nothing wrong with it.
+export function partyConfirmed(document = {}) {
+  return (
+    document.party_confirmed === true &&
+    ['Ours', 'Other side', 'Court'].includes(document.party || '') &&
+    !partyProblem(document)
+  );
+}
+
+// Shape the record engine (buildRecord / indexDocument) expects. The document date is
+// the document's own; the upload date is kept apart and never used as it.
 export function toRecordDoc(document = {}) {
+  const party = document.party || '';
+  const roleParty = partyProblem(document) ? '' : party;
+  const date = documentDateOf(document);
   return {
     id: document.id,
     name: document.file_name || document.name || 'Document',
     text: document.text || '',
     category: document.category || '',
-    party: document.party || '',
+    party: roleParty,
     record_status: document.record_status || 'Filed or served',
-    filed_by: PARTY_TO_FILED_BY[document.party] || document.filed_by || '',
-    filed_date: document.document_date || document.filed_date || '',
-    confirmed_date: document.confirmed_date || document.document_date || '',
+    filed_by: PARTY_TO_FILED_BY[roleParty] || '',
+    filed_date: date,
+    confirmed_date: date,
     date_confirmed: document.date_confirmed,
+    uploaded_date: uploadDateOf(document),
     exhibit_of: document.exhibit_of || '',
   };
 }
@@ -84,14 +127,23 @@ function duplicateKey(document = {}) {
   return `${name}::${size}`;
 }
 
-// The same document uploaded twice (same name and size) is one document.
+// The wording of a file, so two copies of the same file are found even when they were
+// uploaded under different names.
+function contentKey(document = {}) {
+  const body = normalise(document.text || '');
+  if (body.length < 40) return '';
+  return `text::${body.length}::${body.slice(0, 2000)}`;
+}
+
+// The same document uploaded twice is one document: same name and size, or the same
+// wording.
 export function dedupeDocuments(documents = []) {
   const seen = new Map();
   const unique = [];
   const duplicates = [];
   (documents || []).forEach((document) => {
-    const key = duplicateKey(document);
-    const first = seen.get(key);
+    const keys = [duplicateKey(document), contentKey(document)].filter(Boolean);
+    const first = keys.map((key) => seen.get(key)).find(Boolean);
     if (first) {
       duplicates.push({
         id: document.id,
@@ -101,7 +153,7 @@ export function dedupeDocuments(documents = []) {
       });
       return;
     }
-    seen.set(key, document);
+    keys.forEach((key) => seen.set(key, document));
     unique.push(document);
   });
   return { unique, duplicates };

@@ -228,6 +228,37 @@ export function confirmedDate(document = {}) {
   return document.confirmed_date || document.document_date || document.filed_date || document.doc_date || '';
 }
 
+// The date of the document itself. Never the upload date, and never a date mentioned
+// in the body of the text: only a confirmed date, a date entered against the document,
+// or the heading date of an order or judgment.
+export function documentDateOf(document = {}) {
+  const confirmed = confirmedDate(document);
+  if (confirmed) return confirmed;
+  const category = document.category || '';
+  if (category === 'Orders' || category === 'Judgments') {
+    return detectDocumentDate(document.text || '', category).date;
+  }
+  return '';
+}
+
+// The date the file was uploaded. Kept apart from the document date and never used as it.
+export function uploadDateOf(document = {}) {
+  return String(document.created_date || document.uploaded_date || '').slice(0, 10);
+}
+
+const SEAL = /\b(?:sealed|corrected|approved|handed\s+down|drawn\s+up)\b/i;
+
+// An order or a judgment that reads as the court's own sealed or corrected version.
+export function isDecisionDocument(document = {}) {
+  const category = document.category || '';
+  return category === 'Orders' || category === 'Judgments';
+}
+
+export function showsSeal(document = {}) {
+  const haystack = `${document.file_name || document.name || ''}\n${String(document.text || '').slice(0, 6000)}`;
+  return SEAL.test(haystack);
+}
+
 export function daysBetween(fromIso, toIso) {
   if (!fromIso || !toIso) return null;
   const from = new Date(`${fromIso}T00:00:00Z`).getTime();
