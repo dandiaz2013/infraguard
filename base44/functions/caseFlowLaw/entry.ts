@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { COULD_NOT, VALIDITY_NOTE, verifyCase } from '../../shared/authorityVerify.ts';
+import { COULD_NOT, FOUND, NOT_FOUND, VALIDITY_NOTE, verifyCase } from '../../shared/authorityVerify.ts';
 
 // "Find law" in the guided flow. One AI call with web search, then every case is proved in
 // code: the official link is built from the neutral citation, that one page is opened with a
@@ -138,12 +138,71 @@ ${list}`;
       const verified = await verifyAll(toVerify.slice(0, 6));
       const byCitation = new Map(verified.map((item) => [clean(item.citation, 120).toLowerCase(), item]));
 
+      // A citation the AI gives can be wrong, and the official page then returns 404. Rather
+      // than stop there, ask once more for the correct citation of the cases that failed, and
+      // check those in the same way. One extra call, and only when something failed.
+      const unresolved = rows.filter((row: Record<string, any>) => {
+        const citation = clean(row?.citation, 120);
+        if (!citation) return false;
+        const item = byCitation.get(citation.toLowerCase());
+        return !item || item.check_status === NOT_FOUND || item.check_status === COULD_NOT;
+      });
+
+      const corrected = new Map<string, string>();
+
+      if (unresolved.length) {
+        const retryPrompt = `You are correcting citations for cases in England and Wales.
+
+These neutral citations did not exist when the official page was opened. Give the correct neutral citation for each case, or leave it empty if you are not sure. Never guess.
+
+${unresolved
+  .map(
+    (row: Record<string, any>, index: number) =>
+      `${index + 1}. ${clean(row?.name, 300)}${
+        clean(row?.citation, 120) ? ` (given as ${clean(row.citation, 120)}, which was not found)` : ''
+      }`
+  )
+  .join('\n')}
+
+Rules:
+- Give cases that exist. Never invent a name or a citation.
+- Do not give links.
+- Return one entry per case, in the same order.`;
+
+        const retry = await base44.asServiceRole.integrations.Core.InvokeLLM({
+          prompt: retryPrompt,
+          add_context_from_internet: true,
+          model: 'gemini_3_flash',
+          response_json_schema: NAMED_SCHEMA,
+        });
+
+        const retryRows = (Array.isArray(retry?.cases) ? retry.cases : []).slice(0, unresolved.length);
+        const retryVerified = await verifyAll(
+          retryRows
+            .filter((row: Record<string, any>) => clean(row?.citation, 120))
+            .map((row: Record<string, any>) => ({ name: clean(row.name, 300), citation: clean(row.citation, 120) }))
+            .slice(0, 3)
+        );
+        retryVerified.forEach((item) => byCitation.set(clean(item.citation, 120).toLowerCase(), item));
+
+        unresolved.forEach((row: Record<string, any>, index: number) => {
+          const original = clean(row?.citation, 120).toLowerCase();
+          const candidate = clean(retryRows[index]?.citation, 120);
+          const item = candidate ? byCitation.get(candidate.toLowerCase()) : null;
+          if (candidate && item && item.check_status === FOUND && candidate.toLowerCase() !== original) {
+            corrected.set(original, candidate);
+          }
+        });
+      }
+
       const named = rows.map((row: Record<string, any>) => {
-        const main = byCitation.get(clean(row?.citation, 120).toLowerCase());
+        const original = clean(row?.citation, 120);
+        const citation = corrected.get(original.toLowerCase()) || original;
+        const main = byCitation.get(citation.toLowerCase());
         const later = byCitation.get(clean(row?.later_citation, 120).toLowerCase());
         return {
           name: main?.name || clean(row?.name, 300),
-          citation: clean(row?.citation, 120),
+          citation,
           check_status: main?.check_status || COULD_NOT,
           official_url: main?.official_url || '',
           court_level: main?.court_level || 'Court level not confirmed',
