@@ -137,21 +137,33 @@ export default function CaseFlow() {
     );
   }
 
-  if (loadingMatter || loading || !matter) {
+  if (loadingMatter) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        {loadingMatter || loading ? (
-          <Loader2 className="h-6 w-6 animate-spin text-slate-500" />
-        ) : (
-          <div className="text-center">
-            <p className="text-slate-700">Matter not found.</p>
-            <Link to="/Matters">
-              <Button className="mt-4" variant="outline">
-                Back to Matters
-              </Button>
-            </Link>
-          </div>
-        )}
+        <Loader2 className="h-6 w-6 animate-spin text-slate-500" />
+      </div>
+    );
+  }
+
+  if (!matter) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <p className="text-slate-700">Matter not found.</p>
+          <Link to="/Matters">
+            <Button className="mt-4" variant="outline">
+              Back to Matters
+            </Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading || !flow) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-slate-500" />
       </div>
     );
   }
@@ -213,7 +225,6 @@ export default function CaseFlow() {
           deadline={deadline}
           rating={rating}
           pushAi={pushAi}
-          invalidate={invalidate}
           onRunAgain={runAgain}
           onDownload={download}
         />
@@ -225,7 +236,7 @@ export default function CaseFlow() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-28">
-      <div className="mx-auto max-w-2xl px-4 pt-4">
+      <div className="mx-auto max-w-2xl px-4 pb-2 pt-16 lg:pt-4">
         <FlowHeader
           matterId={matterId}
           matterName={matter.matter_name}

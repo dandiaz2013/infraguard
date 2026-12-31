@@ -73,7 +73,7 @@ export default function StepDocuments({ answers, onAnswer, matterId, ourSide, do
         disabled={!matterId}
       >
         {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-        Upload a document or take a photo
+        Upload a document
       </Button>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-3">

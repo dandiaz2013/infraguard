@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -56,6 +56,12 @@ export default function DocumentGenerator() {
   const [reviewBusy, setReviewBusy] = useState(false);
 
   const queryClient = useQueryClient();
+
+  // Opened from "Run my case": the matter is already chosen.
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get('matter');
+    if (fromUrl) setSelectedMatter(fromUrl);
+  }, []);
 
   const { data: matters = [] } = useQuery({
     queryKey: ['matters', 'open'],

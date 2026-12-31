@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Check, CircleHelp } from 'lucide-react';
+import { formatDate } from '@/lib/caseflow';
 
 // One question on its own screen. Large tap targets, "Not sure" on every question, and a
 // box to type more. A pre-filled answer shows where it came from and asks for Correct or
@@ -15,6 +16,29 @@ export default function QuestionCard({ question, entry, onChange }) {
   const value = base.unsure ? '' : String(base.value || '');
 
   const set = (changes) => onChange({ ...base, source: 'You', ...changes });
+
+  // Typing is saved a moment after the last keystroke, so a long note is one save and not
+  // one save per letter. Choices and dates save at once.
+  const [typed, setTyped] = useState(value);
+  const [notes, setNotes] = useState(base.notes || '');
+
+  useEffect(() => {
+    setTyped(value);
+  }, [value]);
+
+  useEffect(() => {
+    if (typed === value) return undefined;
+    const timer = setTimeout(() => set({ value: typed, confirmed: true, unsure: false }), 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed]);
+
+  useEffect(() => {
+    if (notes === (base.notes || '')) return undefined;
+    const timer = setTimeout(() => set({ notes }), 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes]);
 
   const choose = (option) => {
     set({ value: option, confirmed: true, unsure: false });
@@ -87,9 +111,9 @@ export default function QuestionCard({ question, entry, onChange }) {
       return (
         <div className="mt-3">
           <Textarea
-            value={value}
+            value={typed}
             placeholder={question.placeholder || ''}
-            onChange={(event) => set({ value: event.target.value, confirmed: true, unsure: false })}
+            onChange={(event) => setTyped(event.target.value)}
             className="min-h-24 text-base"
           />
         </div>
@@ -99,9 +123,9 @@ export default function QuestionCard({ question, entry, onChange }) {
     return (
       <div className="mt-3">
         <Input
-          value={value}
+          value={typed}
           placeholder={question.placeholder || ''}
-          onChange={(event) => set({ value: event.target.value, confirmed: true, unsure: false })}
+          onChange={(event) => setTyped(event.target.value)}
           className="h-12 text-base"
         />
       </div>
@@ -117,7 +141,9 @@ export default function QuestionCard({ question, entry, onChange }) {
         </>
       ) : (
         <>
-          <p className="text-lg font-medium text-slate-900">{value}</p>
+          <p className="text-lg font-medium text-slate-900">
+            {question.type === 'date' ? formatDate(value) : value}
+          </p>
           {base.source ? <p className="mt-1 text-xs text-slate-500">From {base.source}</p> : null}
         </>
       )}
@@ -163,9 +189,9 @@ export default function QuestionCard({ question, entry, onChange }) {
             Not sure
           </button>
           <Textarea
-            value={base.notes || ''}
+            value={notes}
             placeholder="Type more (optional)"
-            onChange={(event) => set({ notes: event.target.value })}
+            onChange={(event) => setNotes(event.target.value)}
             className="min-h-16 text-sm"
           />
         </div>

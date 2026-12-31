@@ -43,7 +43,6 @@ export default function StepSolution({
   deadline,
   rating,
   pushAi,
-  invalidate,
   onRunAgain,
   onDownload,
 }) {
@@ -93,7 +92,6 @@ export default function StepSolution({
       });
       if (response.data?.error) throw new Error(response.data.error);
       await pushAi('solution', { at: new Date().toISOString(), data: response.data });
-      await invalidate('solution');
     } catch (err) {
       setError(err.message || 'The solution could not be built.');
     } finally {

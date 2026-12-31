@@ -11,11 +11,14 @@ export default function FlowHeader({ matterId, matterName, current, states, onJu
   return (
     <div className="mb-4">
       <div className="flex items-center justify-between gap-2">
-        <Link to={`/MatterDetail?id=${matterId}`} className="flex items-center text-xs text-slate-600">
-          <ChevronLeft className="h-4 w-4" />
-          {matterName}
+        <Link
+          to={`/MatterDetail?id=${matterId}`}
+          className="flex min-w-0 items-center text-xs text-slate-600"
+        >
+          <ChevronLeft className="h-4 w-4 shrink-0" />
+          <span className="truncate">{matterName}</span>
         </Link>
-        <span className="text-xs font-medium text-slate-600">
+        <span className="shrink-0 text-xs font-medium text-slate-600">
           Step {current} of {STEP_COUNT}
         </span>
       </div>
@@ -49,7 +52,7 @@ export default function FlowHeader({ matterId, matterName, current, states, onJu
               }`}
             >
               {done ? <Check className="h-3 w-3" /> : <span>{step.number}</span>}
-              <span className="max-w-20 truncate">{step.title}</span>
+              <span className="max-w-[5rem] truncate">{step.title}</span>
             </button>
           );
         })}

@@ -60,7 +60,11 @@ export default function useCaseFlow({ matterId, matter, documents = [] }) {
     const current = flowRef.current;
     if (!current?.id) return;
     const payload = { ...patch, updated_at: new Date().toISOString() };
-    setFlow({ ...current, ...payload });
+    const next = { ...current, ...payload };
+    // The ref is updated before the write so a second tap or keystroke never reads a stale
+    // copy and drops the change before it is saved.
+    flowRef.current = next;
+    setFlow(next);
     await base44.entities.CaseFlow.update(current.id, payload);
   }, []);
 

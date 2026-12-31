@@ -3,6 +3,7 @@
 
 import { addDays, differenceInCalendarDays, format, isValid, parseISO, startOfToday } from 'date-fns';
 import {
+  DOC_CHECKLIST,
   KEY_DOCUMENTS,
   STEPS,
   answered,
@@ -149,6 +150,11 @@ export function needList(answers) {
         items.push({ id: question.id, label: question.label, step: step.number, stepTitle: step.title });
       }
     });
+  });
+  DOC_CHECKLIST.forEach((item) => {
+    if (answers?.[`docs.${item.id}`]?.unsure) {
+      items.push({ id: `docs.${item.id}`, label: `Do we have: ${item.label}`, step: 6, stepTitle: 'Documents' });
+    }
   });
   return items;
 }
