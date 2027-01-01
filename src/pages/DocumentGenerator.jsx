@@ -20,15 +20,19 @@ import DraftCitationCheck from '@/components/documents/DraftCitationCheck';
 import DraftList from '@/components/documents/DraftList';
 import ApplicationContextPanel from '@/components/documents/ApplicationContextPanel';
 import ParagraphPackPanel from '@/components/documents/ParagraphPackPanel';
-import CounselReview from '@/components/draft/CounselReview';
+import DraftChecks from '@/components/documents/DraftChecks';
+import CleanCopyPanel from '@/components/documents/CleanCopyPanel';
+import OrderPicker from '@/components/documents/OrderPicker';
+import PartyConfirmPanel from '@/components/documents/PartyConfirmPanel';
+import GroundsPanel from '@/components/documents/GroundsPanel';
 import { buildRecord } from '@/lib/recordIndex';
 import { buildSweeps } from '@/lib/recordFirst';
-import { defaultSourceSelection, dedupeDocuments, toRecordDoc } from '@/lib/caseFile';
+import { defaultSourceSelection, dedupeDocuments, partyConfirmed, suggestedParty, toRecordDoc } from '@/lib/caseFile';
 import { applicationDetails, documentLabels, isVariation } from '@/lib/applicationContext';
 import { buildDraftRequest, pickParagraphs, skeletonStructure } from '@/lib/documentPack';
-import { checkRows as buildCheckRows, reviewItems } from '@/lib/draftCheck';
+import { MUST, checkRows as buildCheckRows, reviewItems } from '@/lib/draftCheck';
 import { buildRouteIssues } from '@/lib/appeal';
-import { isAppealRoute, resolveRoute } from '@/lib/matterRoute';
+import { enteredGrounds, isAppealRoute, resolveDocumentRoute } from '@/lib/matterRoute';
 import { promptnessFor } from '@/lib/promptness';
 import { buildRegister } from '@/lib/register';
 import { buildSupplementaryStatement } from '@/lib/supplementaryStatement';
@@ -54,6 +58,12 @@ export default function DocumentGenerator() {
   const [includeSupplementary, setIncludeSupplementary] = useState(false);
   const [modelReview, setModelReview] = useState([]);
   const [reviewBusy, setReviewBusy] = useState(false);
+
+  const [linkedIds, setLinkedIds] = useState([]);
+  const [signatory, setSignatory] = useState('');
+  const [includedGrounds, setIncludedGrounds] = useState([]);
+  const [ownWords, setOwnWords] = useState([]);
+  const [partyBusy, setPartyBusy] = useState(false);
 
   const queryClient = useQueryClient();
 
@@ -159,6 +169,9 @@ export default function DocumentGenerator() {
     setOrderId('');
     setApplicationSummary('');
     setPinned([]);
+    setLinkedIds([]);
+    setSignatory('');
+    setOwnWords([]);
     setOurSide(matter?.our_side || '');
     setCourt(matter?.court || '');
   }, [matter?.id]);
@@ -173,9 +186,10 @@ export default function DocumentGenerator() {
       applicationDetails({
         documents: fileDocs.map((document) => ({ ...document, ticked: Boolean(ticked[document.id]) })),
         orderId,
+        linkedIds,
         summary: applicationSummary
       }),
-    [fileDocs, ticked, orderId, applicationSummary]
+    [fileDocs, ticked, orderId, linkedIds, applicationSummary]
   );
 
   React.useEffect(() => {
@@ -186,7 +200,10 @@ export default function DocumentGenerator() {
   const order = details.order;
   const orderFound = Boolean(order) && Boolean(ticked[order.id]);
 
-  const labels = React.useMemo(() => documentLabels(tickedDocs, order?.id || ''), [tickedDocs, order?.id]);
+  const labels = React.useMemo(
+    () => documentLabels(tickedDocs, order?.id || '', linkedIds),
+    [tickedDocs, order?.id, linkedIds]
+  );
 
   const checkedExtracts = React.useMemo(
     () =>
@@ -208,9 +225,21 @@ export default function DocumentGenerator() {
     [record, order?.id, checkedExtracts]
   );
 
-  const route = React.useMemo(() => resolveRoute(matter), [matter]);
   const appealDetails = React.useMemo(() => matter?.appeal || {}, [matter]);
+  const grounds = React.useMemo(() => enteredGrounds(appealDetails.grounds), [appealDetails]);
+
+  // Where the court is the Court of Appeal, or grounds of appeal have been entered, the
+  // document is drafted on the appeal route, never on "Set aside / vary".
+  const route = React.useMemo(
+    () => resolveDocumentRoute({ matter, court, grounds }),
+    [matter, court, grounds]
+  );
   const appealRoute = isAppealRoute(route);
+
+  // Every ground is included by default, in the order it was entered.
+  React.useEffect(() => {
+    setIncludedGrounds(grounds.map((ground, index) => index));
+  }, [grounds.length]);
 
   const gateway = React.useMemo(
     () => buildRouteIssues({ route, appeal: appealDetails, record, extracts: checkedExtracts, promptness }),
@@ -308,9 +337,30 @@ export default function DocumentGenerator() {
   const review = React.useMemo(
     () =>
       generatedContent
-        ? [...modelReview, ...reviewItems(generatedContent, tickedDocs, checkedExtracts, { variation, order })]
+        ? [
+            ...modelReview.map((item) => ({ ...item, severity: 'should' })),
+            ...reviewItems(generatedContent, tickedDocs, checkedExtracts, { variation, order }),
+          ]
         : [],
     [generatedContent, modelReview, tickedDocs, checkedExtracts, variation, order]
+  );
+
+  // Download final stays off while any Must fix remains.
+  const mustCount = React.useMemo(() => review.filter((item) => item.severity === MUST).length, [review]);
+
+  // Nothing is drafted until every document in the record is confirmed by the user.
+  const unconfirmed = React.useMemo(
+    () => tickedDocs.filter((document) => !partyConfirmed(document)),
+    [tickedDocs]
+  );
+
+  // Every order and judgment not challenged or linked to it is background.
+  const backgroundOrders = React.useMemo(
+    () =>
+      (details.choices || []).filter(
+        (choice) => choice.id !== (order?.id || '') && !linkedIds.includes(choice.id)
+      ),
+    [details.choices, order?.id, linkedIds]
   );
 
   const { data: latestArgument } = useQuery({
@@ -365,13 +415,19 @@ export default function DocumentGenerator() {
     }
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (focus = null) => {
     if (!documentType || !briefingNotes.trim()) {
       alert('Please select document type and provide briefing notes');
       return;
     }
     if (!selectedMatter) {
       alert('Please select a matter');
+      return;
+    }
+    if (unconfirmed.length > 0) {
+      alert(
+        `Confirm who wrote each document first: ${unconfirmed.map((document) => document.file_name).join(', ')}`
+      );
       return;
     }
 
@@ -438,6 +494,13 @@ export default function DocumentGenerator() {
           title: authority.title,
           citation: authority.citation,
         })),
+        signatory,
+        grounds,
+        includedGrounds,
+        linkedOrders: details.linked || [],
+        backgroundOrders,
+        ownWords,
+        focus,
       });
 
       request.source_material = tickedDocs.map((document) => ({
@@ -487,6 +550,57 @@ export default function DocumentGenerator() {
     }
   };
 
+  const handleCopy = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      alert('The clean copy is on your clipboard.');
+    } catch (error) {
+      alert('Select the text in the clean copy and copy it.');
+    }
+  };
+
+  // Who wrote a document is confirmed by the user, one document at a time.
+  const handleSetParty = async (document, party) => {
+    setPartyBusy(true);
+    try {
+      await base44.entities.CaseFileDocument.update(document.id, { party, party_confirmed: true });
+      await queryClient.invalidateQueries({ queryKey: ['caseFileDocuments', selectedMatter] });
+    } finally {
+      setPartyBusy(false);
+    }
+  };
+
+  const handleConfirmAll = async () => {
+    const rows = unconfirmed
+      .map((document) => ({
+        id: document.id,
+        party: document.party || suggestedParty(document),
+        party_confirmed: true,
+      }))
+      .filter((row) => row.party);
+    if (rows.length === 0) return;
+    setPartyBusy(true);
+    try {
+      await base44.entities.CaseFileDocument.bulkUpdate(rows);
+      await queryClient.invalidateQueries({ queryKey: ['caseFileDocuments', selectedMatter] });
+    } finally {
+      setPartyBusy(false);
+    }
+  };
+
+  // The user's own words are kept as written, and used in the next draft.
+  const handleKeepOwn = (item, text) => {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return;
+    setOwnWords((previous) => [
+      ...previous.filter((entry) => !(entry.section === item.section && entry.problem === item.problem)),
+      { section: item.section || '', problem: item.problem || '', text: trimmed },
+    ]);
+  };
+
+  const handleRedo = (item) =>
+    handleGenerate({ section: item.section || '', problem: item.problem || '' });
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -535,6 +649,46 @@ export default function DocumentGenerator() {
               orderFound={orderFound}
             />
           )}
+
+          {selectedMatter && details.choices.length > 0 && (
+            <div className="mt-3">
+              <OrderPicker
+                choices={details.choices}
+                orderId={orderId}
+                onOrderChange={setOrderId}
+                linkedIds={linkedIds}
+                onLinkedChange={setLinkedIds}
+              />
+            </div>
+          )}
+
+          {selectedMatter && grounds.length > 0 && (
+            <div className="mt-3">
+              <GroundsPanel
+                grounds={grounds}
+                selected={includedGrounds}
+                onToggle={(index) =>
+                  setIncludedGrounds((previous) =>
+                    previous.includes(index)
+                      ? previous.filter((entry) => entry !== index)
+                      : [...previous, index].sort((a, b) => a - b)
+                  )
+                }
+                onSelectAll={(on) => setIncludedGrounds(on ? grounds.map((ground, index) => index) : [])}
+              />
+            </div>
+          )}
+
+          {selectedMatter && tickedDocs.length > 0 && (
+            <div className="mt-3">
+              <PartyConfirmPanel
+                documents={tickedDocs}
+                onSetParty={handleSetParty}
+                onConfirmAll={handleConfirmAll}
+                busy={partyBusy}
+              />
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -581,6 +735,19 @@ export default function DocumentGenerator() {
                 />
               </div>
 
+              <div>
+                <Label htmlFor="signatory">Who signs this document</Label>
+                <Input
+                  id="signatory"
+                  placeholder="e.g. Aisha Rahman, solicitor for the appellant"
+                  value={signatory}
+                  onChange={(event) => setSignatory(event.target.value)}
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Never filled in for you: the draft leaves the signature to the person you name here.
+                </p>
+              </div>
+
               {loadedArgument && (
                 <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                   <p className="text-sm text-green-900 font-medium mb-2">
@@ -621,7 +788,15 @@ export default function DocumentGenerator() {
                   full ({(pack.chars || 0).toLocaleString()} characters), each with its document id and paragraph number.
                 </p>
                 <p>
-                  Route: {route}.{' '}
+                  Route: {route}
+                  {appealRoute
+                    ? ` (appeal route: ${
+                        grounds.length
+                          ? `${grounds.length} ground${grounds.length === 1 ? '' : 's'} of appeal entered`
+                          : `the court is ${court || 'an appeal court'}`
+                      })`
+                    : ' (set aside / vary: no grounds of appeal are entered)'}
+                  .{' '}
                   {gateway.length
                     ? `${gateway.length} issue${gateway.length === 1 ? '' : 's'} rated for this route`
                     : 'no issues are rated for this route'}
@@ -637,9 +812,16 @@ export default function DocumentGenerator() {
                 </p>
               </div>
 
+              {unconfirmed.length > 0 && (
+                <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  Drafting stays off until you confirm who wrote each of the {unconfirmed.length} document
+                  {unconfirmed.length === 1 ? '' : 's'} in this record.
+                </p>
+              )}
+
               <Button
-                onClick={handleGenerate}
-                disabled={isGenerating || !documentType || !briefingNotes.trim()}
+                onClick={() => handleGenerate()}
+                disabled={isGenerating || !documentType || !briefingNotes.trim() || unconfirmed.length > 0}
                 className="w-full bg-green-600 hover:bg-green-700"
                 size="lg"
               >
@@ -732,7 +914,20 @@ export default function DocumentGenerator() {
         {generatedContent && (
           <div className="mt-6 space-y-6">
             <DraftCitationCheck rows={checks} />
-            <CounselReview items={review} onFix={handleFix} busy={reviewBusy} />
+            <DraftChecks
+              items={review}
+              onFix={handleFix}
+              onKeepOwn={handleKeepOwn}
+              onRedo={handleRedo}
+              busy={isGenerating || reviewBusy}
+            />
+            <CleanCopyPanel
+              text={generatedContent}
+              documents={tickedDocs}
+              mustCount={mustCount}
+              onCopy={handleCopy}
+              fileName={`${documentTitle || documentType || 'document'}.txt`}
+            />
             <ExtractCheckPanel
               text={generatedContent}
               extracts={authorityExtracts.filter((extract) =>

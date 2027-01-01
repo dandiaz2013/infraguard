@@ -69,6 +69,8 @@ export function toRecordDoc(document = {}) {
   const party = document.party || '';
   const roleParty = partyProblem(document) ? '' : party;
   const date = documentDateOf(document);
+  // Only an order or a judgment is shown as what the court says.
+  const filedBy = roleParty === 'Court' && !isDecisionDocument(document) ? '' : PARTY_TO_FILED_BY[roleParty] || '';
   return {
     id: document.id,
     name: document.file_name || document.name || 'Document',
@@ -76,7 +78,7 @@ export function toRecordDoc(document = {}) {
     category: document.category || '',
     party: roleParty,
     record_status: document.record_status || 'Filed or served',
-    filed_by: PARTY_TO_FILED_BY[roleParty] || '',
+    filed_by: filedBy,
     filed_date: date,
     confirmed_date: date,
     date_confirmed: document.date_confirmed,

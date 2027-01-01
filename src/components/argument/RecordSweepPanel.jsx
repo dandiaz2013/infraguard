@@ -83,11 +83,6 @@ export default function RecordSweepPanel({ sweeps, onUseClause }) {
                   </div>
                 )}
 
-                {law.flags.map((flag, index) => (
-                  <p key={index} className="text-[11px] text-red-800 bg-red-50 border border-red-200 rounded px-2 py-1">
-                    Date comparison in the record: {flag}
-                  </p>
-                ))}
               </div>
             ))}
           </div>

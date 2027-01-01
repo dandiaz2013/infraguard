@@ -186,6 +186,13 @@ export function buildDraftRequest({
   recordDocuments = [],
   mainAuthorities = [],
   authorities = [],
+  signatory = '',
+  grounds = [],
+  includedGrounds = [],
+  linkedOrders = [],
+  backgroundOrders = [],
+  ownWords = [],
+  focus = null,
 } = {}) {
   return {
     documentType,
@@ -275,5 +282,37 @@ export function buildDraftRequest({
     record_documents: recordDocuments || [],
     main_authorities: mainAuthorities || [],
     authorities: authorities || [],
+    // Who signs, never assumed: the draft leaves the signature to the user.
+    signatory: signatory || '',
+    // Every ground of appeal in the user's own order, and which of them are included.
+    grounds: (grounds || []).map((ground, index) => ({
+      number: index + 1,
+      type: ground.type || '',
+      passage_document: ground.passage_document || '',
+      passage_ref: ground.passage_ref || '',
+      passage_quote: ground.passage_quote || '',
+      error: ground.error || '',
+      outcome: ground.outcome || '',
+      included: includedGrounds.includes(index),
+    })),
+    // The order challenged, any order linked to it, and everything else as background.
+    linked_orders: (linkedOrders || []).map((entry) => ({
+      name: entry.name || '',
+      date_text: entry.date_text || '',
+      category: entry.category || '',
+    })),
+    background_orders: (backgroundOrders || []).map((entry) => ({
+      name: entry.name || '',
+      date_text: entry.date_text || '',
+      category: entry.category || '',
+    })),
+    // What the user wrote themselves, kept word for word and marked as theirs.
+    own_words: (ownWords || []).map((entry) => ({
+      section: entry.section || '',
+      problem: entry.problem || '',
+      text: entry.text || '',
+    })),
+    // Set when one section is redone: the draft is regenerated for that section only.
+    redo_focus: focus || null,
   };
 }

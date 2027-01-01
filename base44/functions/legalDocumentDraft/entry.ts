@@ -205,7 +205,8 @@ const RULES = `RULES — follow every one:
 7. Where the record does not deal with a point, write [FACT NEEDED: what is needed] and nothing else.
 8. Only the document labelled THE ORDER CHALLENGED is the order challenged. Every other order and judgment is an earlier decision, background: describe it as background and give its date.
 9. Do not ask the court to maintain a decision that the order challenged set aside.
-10. Numbered paragraphs. No commentary about these rules and no summary at the end.`;
+10. Numbered paragraphs. No commentary about these rules and no summary at the end.
+11. Never write a signature, a name as a signature, or the word Counsel in a signature line. The signature is for the user to give, in the name they confirmed.`;
 
 const APPEAL_RULES = `RULES FOR AN APPEAL — follow every one:
 1. Deal with the appeal ground by ground, in the order the lawyer entered them, and only those grounds. Never add a ground, a passage or an error the lawyer has not entered.
@@ -263,6 +264,53 @@ Deno.serve(async (req) => {
     const promptness = body.promptness && typeof body.promptness === 'object' ? body.promptness : null;
     const route = text(body.route, 60);
     const appealMode = /appeal/i.test(route);
+    const signatory = text(body.signatory, 120);
+    const grounds = list(body.grounds, 30);
+    const linkedOrders = list(body.linked_orders, 10);
+    const backgroundOrders = list(body.background_orders, 20);
+    const ownWords = list(body.own_words, 40);
+    const redoFocus = body.redo_focus && typeof body.redo_focus === 'object' ? body.redo_focus : null;
+
+    const ordersContext =
+      `\n## THE ORDERS IN THE RECORD\nOrder challenged: ${order.name || 'not chosen'}${order.date_text ? `, ${order.date_text}` : ''}\n` +
+      (linkedOrders.length
+        ? `Orders linked to it: ${linkedOrders.map((entry: any) => `${entry.name || ''}${entry.date_text ? ` (${entry.date_text})` : ''}`).join('; ')}\n`
+        : '') +
+      (backgroundOrders.length
+        ? `Background only, never the decision challenged: ${backgroundOrders
+            .map((entry: any) => `${entry.name || ''}${entry.date_text ? ` (${entry.date_text})` : ''}`)
+            .join('; ')}\n`
+        : '');
+
+    const includedGrounds = grounds.filter((ground: any) => ground.included !== false);
+    const groundsContext = grounds.length === 0
+      ? ''
+      : `\n## GROUNDS OF APPEAL — use exactly these, in this order, and no others\n${grounds
+          .map((ground: any) => {
+            const parts = [
+              `Ground ${ground.number}${ground.included === false ? ' (NOT INCLUDED - do not use)' : ''}: ${ground.type || 'type not entered'}`,
+              ground.passage_quote ? `passage attacked: “${ground.passage_quote}”` : '',
+              ground.passage_ref ? `at ${ground.passage_ref}` : '',
+              ground.error ? `what the judge got wrong: ${ground.error}` : '',
+              ground.outcome ? `why the result would have been different: ${ground.outcome}` : '',
+            ].filter(Boolean);
+            return `- ${parts.join(' | ')}`;
+          })
+          .join('\n')}\nInclude ${includedGrounds.length} of ${grounds.length} grounds.\n`;
+
+    const ownWordsContext = ownWords.length === 0
+      ? ''
+      : `\n## THE LAWYER'S OWN WORDS — use them exactly as given, marked ${USER_MARKER}\n${ownWords
+          .map((entry: any) => `- ${entry.section || 'section'}: ${entry.text || ''}`)
+          .join('\n')}\n`;
+
+    const signatoryContext = signatory
+      ? `\n## WHO SIGNS\n${signatory} signs this document. Leave the signature line to the user: write no name as a signature and never default it to Counsel.\n`
+      : `\n## WHO SIGNS\nThe signatory has not been chosen. Write no signature and never default it to Counsel; write [FACT NEEDED: who signs].\n`;
+
+    const focusContext = redoFocus
+      ? `\n## REDO ONE SECTION\nThe lawyer asked for this section to be redone: ${text(redoFocus.section, 120) || 'the section named below'}.\nProblem: ${text(redoFocus.problem, 600)}\nEvery other section stays as it is in substance; change only what is needed to answer this problem.\n`
+      : '';
 
     const savedArgument = body.argument && typeof body.argument === 'object' ? body.argument : null;
     const argumentContext = savedArgument
@@ -329,6 +377,8 @@ ${supplementary ? `\n### Supplementary witness statement supplied by the lawyer 
 ${recordContext}${sourceContext}
 
 ${MAIN_AUTHORITY_RULES}
+
+${ordersContext}${groundsContext}${ownWordsContext}${signatoryContext}${focusContext}
 
 ${RULES}
 ${appealMode ? `\n${APPEAL_RULES}\n` : ''}

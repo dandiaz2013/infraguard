@@ -173,8 +173,13 @@ export function applicationDetails({ documents = [], orderId = '', linkedIds = [
   }
 
   const chosen = choices.find((choice) => choice.id === orderId) || null;
-  // Only an order is the order challenged. Nothing is defaulted to the first decision.
-  const order = chosen || matched.find((choice) => choice.category === 'Orders') || null;
+  // Only an order is the order challenged. Nothing is defaulted to the first decision, and
+  // where the same order exists twice the latest sealed or corrected version is used.
+  const order =
+    chosen ||
+    matched.find((choice) => choice.category === 'Orders' && choice.preferred) ||
+    matched.find((choice) => choice.category === 'Orders') ||
+    null;
   // Orders the user links to the main one, for example a restraint order form.
   const linked = (linkedIds || [])
     .map((id) => choices.find((choice) => choice.id === id))
